@@ -1,25 +1,44 @@
-# 美術需求清單（給 Jacky 的本機 Agent 用 GPT／Gemini 產圖）
+# 美術需求清單（Jacky 本機的 ComfyUI＋SDXL 產圖）
 
-> **唯一的美術需求佇列。** 開發迴圈需要 AI 圖時只在這裡新增。11/5 第 137 輪清理過：已完成的舊項目全部刪掉（要查 prompt 看 git 歷史）。
+> **唯一的美術需求佇列。** 開發迴圈需要 2D 圖時只在這裡新增，然後**繼續做事、不要等**：每一項都要先有程式備援，圖到了才換。
+> 2026-12-02 起改用 Jacky 本機的 **ComfyUI＋`sd_xl_base_1.0`**（RTX 2080 SUPER，1024² 一次 2 張約 36 秒）。由 Claude 在對話裡透過 ComfyUI 的本機 API 代產、挑圖、去背、放進 `art-inbox/`；GPT／Gemini 額度已經用完，不再排。
 
 ## 規則
-1. **額度**：GPT 剩 0 張、Gemini 剩 0 張（整個專案上限 GPT 8／Gemini 12）。11/11 產了 R-020（1 張）、R-021（2 張：第一張底色偏暗玫瑰紅不是純洋紅，Jacky 同意用保留的那張重產）。
-2. 精緻、玩家會盯著看的 → **GPT**；普通、量多的 → **Gemini**，盡量一張圖多個物件（sheet）。
-3. 遊戲不依賴這些圖：都有程式美術或舊圖備援，圖到了才替換。
-4. **第三期（11/10，D-336）**：R-020、R-021 已在 11/11 匯入（還剩 7 種怪是霧狼染色：幼狼、狼群首領、影狼、夜棘狼首、迷霧巡守、彗星巡者，和霧狼自己）；倒下、命中、受擊反應都用程式做，不需要圖。若之後有多的額度，候選是主角三把武器的攻擊姿勢各一張（還沒寫成需求，等額度確認再排）。
+1. **一項＝一個主體**。SDXL 畫不好「一張圖排好幾隻」或「一組圖示」：圖示組也拆成每個圖示一項，共用同一段風格句。
+2. **沒有透明背景、不會寫字**：一律產在白／淺灰底（`plain flat white background`），去背交給 `import-art.mjs`（rembg）；圖上要字的部分用程式畫。洋紅底不適用。
+3. **朝向不用硬拗**：側面的怪朝左或朝右都可以，匯入時統一翻成朝右（遊戲的 `SPRITE.flip` 假設原圖朝右）。寫「side view」就好。
+4. 一項先產 2～4 張挑一張；風格對了才排同系列的其他項。舊圖保留當備援。
+5. AI 圖記 `docs/CREDITS.md`（SDXL 1.0，CreativeML Open RAIL++-M，可商用）。
 
-## 產圖流程
-1. 照「工具」產圖，prompt = 項目 prompt + 下方「共同風格」。
-2. 存成指定檔名（`.png`）放進 `art-inbox/`，commit 並 push 到 `main`，把狀態改成「已上傳 日期」。
-3. 匯入（去背、切格、縮圖、更新 `src/data/handArt.ts`）：`pip install "rembg[cpu]"` 後 `node scripts/import-art.mjs`（開發迴圈也會自動做）。
-4. 小技巧：主體有亮綠色時綠幕會吃掉那些部位——GPT 改要「透明背景 PNG」，Gemini 改用洋紅 #FF00FF 底。
+## 每一項要寫的欄位
+| 欄位 | 說明 |
+|---|---|
+| 編號／檔名 | `R-0xx`；`art-inbox/<檔名>.png`，匯入後的 key（例 `enemy_wolf_pup`） |
+| 用在哪裡 | 哪隻怪、哪個面板；目前的備援是什麼 |
+| Positive | **主體描述（英文）＋下面的共用風格句**，一行 |
+| Negative | 共用 negative＋這一項特別要避開的 |
+| 尺寸 | 預設 1024×1024；橫長的主體寫 1216×832 |
+| 驗收 | 遊戲裡要長怎樣（大小、朝向、跟哪些舊圖放在一起） |
 
-### 共同風格
-- **角色**：`Style: high-quality anime gacha game art, clean sharp lineart, painterly cel shading, rich lighting, fantasy RPG, detailed modern anime style. No text, no watermark, no frame. All-ages.`
-- **主角外觀（每張主角圖都要一致）**：`The hero: a teenage boy with messy dark-brown hair and warm amber eyes, long red scarf flowing in the wind, dark navy-black long coat with gold trim and a small compass emblem, brown leather belts and gloves, brown boots. He does NOT carry a lantern.`
+### 共用風格句（Positive 結尾）
+- **怪物**：`anime gacha game monster art, thick dark clean outline, cel shading, vibrant saturated colors, mobile RPG sprite style, centered, full body, plain flat white background`
+- **圖示**（裝備、卡片、祝福）：`single game item icon, anime mobile RPG style, thick dark clean outline, cel shading, vibrant colors, centered, isolated object, no hands, plain flat white background`
+
+### 共用 Negative
+`realistic, photo, photorealistic, 3d render, painting texture, blurry, lowres, jpeg artifacts, text, watermark, signature, logo, frame, border, multiple subjects, deformed, bad anatomy, extra limbs, cropped, cut off, scenery, ground shadow, gradient background`
+（怪物再加 `front view, facing viewer, sitting`；圖示再加 `hand, person, character`）
+
+### 參數（Claude 用 API 送，Jacky 不用設）
+30 steps、CFG 6.5、`dpmpp_2m` + `karras`、batch 2、固定 seed 方便比較。Jacky 自己試 prompt 用 ComfyUI 裡的 `JackyGame Sprite (SDXL)` workflow（同一組設定）。
+
+### 範例（12/2 實測過，可以照抄格式）
+- **R-022　幼狼 `enemy_wolf_pup`**（霧語森林；備援＝霧狼染淡藍）
+  - Positive：`a single cute chibi wolf pup, side view, walking pose, fluffy pale blue-grey fur with faint mist wisps, big round shiny eyes, tiny fangs, small paws, ` ＋怪物風格句
+  - Negative：共用＋`front view, facing viewer, sitting`
+  - 驗收：跟 `enemy_mist_wolf` 放在一起畫風不衝突；比霧狼小一號。
 
 ## 需求清單（待產）
-（目前沒有待產的項目。）
+- R-022 幼狼（上面的範例）：12/2 測試產過 2 張（`E:\Comfy-Desktop\ComfyUI-Shared\output\jackygame\test_0000{1,2}_.png`），還沒挑、還沒匯入。
 
 ## 已完成（prompt 見 git 歷史）
 | 編號 | 工具 | 檔名 | 用在 |
