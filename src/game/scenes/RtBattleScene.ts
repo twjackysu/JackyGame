@@ -175,7 +175,8 @@ type SpriteCfg = { key: string; h: number; flip: boolean; tint?: number; rim?: n
 const SPRITE: Record<string, SpriteCfg> = {
   swordsman: { key: 'hero_lian', h: 3.6, flip: true },
   wolf: { key: 'enemy_mist_wolf', h: 2.9, flip: true },
-  wolf_pup: { key: 'enemy_mist_wolf', h: 2.9, flip: true, tint: 0xc8e0ff },
+  // 12/3：幼狼有自己的圖了（R-022，ComfyUI＋SDXL）；圖沒載到就退回霧狼染淡藍
+  wolf_pup: { key: 'enemy_wolf_pup', h: 2.7, flip: true, fallback: { key: 'enemy_mist_wolf', h: 2.9, flip: true, tint: 0xc8e0ff } },
   alpha_wolf: { key: 'enemy_mist_wolf', h: 2.8, flip: true, tint: 0xffb080 },
   // 11/14：霧影狼、夜棘首領改用 Jacky 的 Tripo 瘴氣狼（3D 渲染成 10 格走路影格，data/animArt.ts）；以前是霧狼染紫
   shade_wolf: { key: 'enemy_miasma_wolf_walk', h: 3.0, flip: true, fallback: { key: 'enemy_mist_wolf', h: 3.0, flip: true, tint: 0xa88aff } },
