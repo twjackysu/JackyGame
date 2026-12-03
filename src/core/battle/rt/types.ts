@@ -59,10 +59,14 @@ export interface SurvivorRule {
   bossAtTicks: number;
   bossLimitTicks: number;
   bossIdx: number;
+  /** 普通怪每幾隻才掉一次戰利品與永久經驗（一趟會打倒兩三百隻；精英、Boss 每隻都掉） */
+  dropEvery: number;
 }
 export interface RunState {
   level: number;
   xp: number;
+  /** 打倒的普通怪數（dropEvery 用） */
+  dropN?: number;
   pending: number;
   nextWave: number;
   nextElite: number;
@@ -288,6 +292,8 @@ export interface Unit {
   /** dormant＝離玩家太遠的待機怪，整個不跑 AI、不參與分離（design/20 B1） */
   mode?: 'dormant' | 'idle' | 'combat' | 'returning';
   /** Boss 召喚出來的（召喚者 id）；Boss 重置時一起消失 */
+  /** 遠征中沒有戰利品的那一隻（每 dropEvery 隻普通怪才掉一次；畫面層不送 loot.claim） */
+  noLoot?: true;
   summonedBy?: number;
   /** 由哪個重生點生出來的（SpawnGroup，design/20 B1） */
   groupId?: string;

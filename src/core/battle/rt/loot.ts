@@ -206,8 +206,9 @@ export function killCap(c: Pick<LootContext, 'stageId' | 'defId' | 'groupId' | '
   }
   if (g0 === SURV_GROUP) {
     // 遠征：每一波最多 waveCount 上限隻、每 eliteTicks 一隻精英；寬鬆算成「每秒 RUN_KILLS_PER_SEC 隻＋開場一波」
+    // 有戰利品的只有每 dropEvery 隻普通怪＋每隻精英（畫面層只申請有戰利品的那幾隻）
     const r = st.survivor;
-    return r ? r.maxAlive + Math.floor((t * RUN_KILLS_PER_SEC) / TICKS_PER_SEC) : 0;
+    return r ? r.maxAlive + Math.floor((t * RUN_KILLS_PER_SEC) / TICKS_PER_SEC / r.dropEvery) + 1 + Math.floor(t / r.eliteTicks) : 0;
   }
   if (g0 === HIDDEN_GROUP) {
     const h = st.hiddenElite;

@@ -969,6 +969,14 @@ function processRun(s: BattleState): void {
   }
 }
 
+/** 遠征中這一隻有沒有戰利品與永久經驗：精英、Boss 都有；普通怪每 dropEvery 隻一次（數數、不用亂數） */
+function runPaid(s: BattleState, dead: Unit): boolean {
+  if (dead.tier !== 'normal' || dead.summonedBy) return true;
+  const run = s.run!;
+  run.dropN = (run.dropN ?? 0) + 1;
+  return run.dropN % STAGES[s.stageId]!.survivor!.dropEvery === 0;
+}
+
 /** 遠征中打倒一隻：本局經驗（小怪 1、精英 eliteXp）、升級；打倒 Boss＝這一趟過關 */
 function runKill(s: BattleState, dead: Unit): void {
   const run = s.run!;
@@ -1343,8 +1351,10 @@ function applyHp(s: BattleState, src: Unit, dst: Unit, amount: number, crit: boo
     emit(s, { tick: s.tick, type: 'death', id: dst.id });
     if (dst.groupId) queueRespawn(s, dst.groupId);
     if (dst.side === 'enemy' && STAGES[s.stageId]?.hiddenElite && dst.tier === 'normal' && !dst.summonedBy) s.streak = (s.streak ?? 0) + 1;
-    if (s.ground && dst.side === 'enemy' && !dst.summonedBy) rollDrops(s, dst);
-    if (s.prog && dst.side === 'enemy') gainXp(s, dst);
+    const paid = !s.run || dst.side !== 'enemy' || runPaid(s, dst);
+    if (!paid) dst.noLoot = true;
+    if (s.ground && dst.side === 'enemy' && !dst.summonedBy && paid) rollDrops(s, dst);
+    if (s.prog && dst.side === 'enemy' && paid) gainXp(s, dst);
     if (s.run && dst.side === 'enemy') runKill(s, dst);
     if (s.bless && dst.side === 'enemy' && src.side === 'player' && !src.pid) blessKill(s, src, dst);
     if (dst.mode && ENEMIES[dst.defId]?.boss && !(s.bossKills ??= []).includes(dst.defId)) s.bossKills.push(dst.defId);

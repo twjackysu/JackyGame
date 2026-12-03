@@ -98,7 +98,7 @@ export const onlineLoot = {
 
   kill(u: Unit): void {
     if (!import.meta.env.VITE_SERVER_URL) return;
-    if (u.side !== 'enemy' || u.summonedBy || !hasLoot(u.defId)) return;
+    if (u.side !== 'enemy' || u.summonedBy || u.noLoot || !hasLoot(u.defId)) return;
     const killSeq = ++seq;
     const kill = { enemyId: u.defId, ...(u.groupId ? { groupId: u.groupId } : {}), ...(u.fixedIdx !== undefined ? { fixedIdx: u.fixedIdx } : {}), ...(u.fury ? { fury: true } : {}), ...(u.affix ? { affix: true } : {}) };
     const b = battle;

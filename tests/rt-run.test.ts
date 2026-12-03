@@ -87,7 +87,7 @@ describe('遠征（本局等級）', () => {
     const lc = { night: false, fury: false, affix: false, firstKill: false, stageId: 'mistwood', groupId: SURV_GROUP };
     expect(validKill({ ...lc, defId: 'wolf' })).toBe(true);
     expect(validKill({ ...lc, defId: 'wolf_king' })).toBe(false);
-    expect(killCap({ stageId: 'mistwood', defId: 'wolf', groupId: SURV_GROUP }, 60 * TICKS_PER_SEC, 0)).toBeGreaterThan(150);
+    expect(killCap({ stageId: 'mistwood', defId: 'wolf', groupId: SURV_GROUP }, 60 * TICKS_PER_SEC, 0)).toBeGreaterThan(45);
   });
 
   it('Bot 跑一趟：5 分鐘叫出狼王，一趟 5～7 分鐘內結束；同種子結果一樣', () => {
