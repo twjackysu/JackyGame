@@ -5879,7 +5879,7 @@ export class RtBattleScene extends Phaser.Scene {
       // 長弓第一次（D-147）：教「保持距離」
       if (this.s.weapon === 'bow' && !this.bot && !this.menu && enemiesOf(s).some((e) => e.mode === 'combat')) this.tipOnce('jg_tip_bow', tr('tip.bow'), '#c8f0a0');
       if (this.s.weapon === 'staff' && !this.bot && !this.menu && enemiesOf(s).some((e) => e.mode === 'combat')) this.tipOnce('jg_tip_staff', s.autoSkills?.includes('whirlwind') ? tr('tip.staffAuto') : tr('tip.staff', { nova: skillDef(this.s, 'whirlwind')?.name ?? '', bolt: skillDef(this.s, 'heavy_slash')?.name ?? '' }), '#dcc0ff');
-      if (ok && !this.bot && !this.menu && !s.autoSkills?.includes('blade_storm')) this.tipOnce('jg_tip_ult', `大招充滿了！按右下粉紅色「${ult.name}」`, '#ff9ae0');
+      if (ok && runOwns(s, 'blade_storm') && !this.bot && !this.menu && !s.autoSkills?.includes('blade_storm')) this.tipOnce('jg_tip_ult', `大招充滿了！按右下粉紅色「${ult.name}」`, '#ff9ae0');
       const now = this.time.now;
       this.discs.show(5, x, y, { r: R, fill: ok ? 0x5a1a3a : 0x2a1420, fillA: 0.95, lw: 5, stroke: 0x333344, strokeA: 1 });
       g.lineStyle(5, ok ? 0xff7ad0 : 0xa0507a, 1);
@@ -5897,6 +5897,13 @@ export class RtBattleScene extends Phaser.Scene {
         if ((p.action?.kind === 'skill' && p.action.id === 'blade_storm') || p.casts?.some((c) => c.id === 'blade_storm')) g.fillStyle(0xff9ae0, COMPACT_ICON.castA).fillCircle(x, y, R + 5).lineStyle(3, 0xffd0f0, 1).strokeCircle(x, y, R + 5);
       }
       textColor(this.btnText[5]!, ok || ultSmall ? '#ffffff' : '#c890b0');
+      // 遠征：大招也要先學會（本局 6 級以後才會出現在牌裡）
+      if (!runOwns(s, 'blade_storm')) {
+        g.fillStyle(0x000000, 0.72).fillCircle(x, y, R);
+        this.btnText[5]!.setText(ultSmall ? '' : `${ult.name}\n${tr('run.locked')}`);
+        textColor(this.btnText[5]!, '#77706a');
+        this.glyphImgs[5]?.setVisible(false);
+      }
     }
     // 藥水：剩餘數量＋冷卻；血少於 40% 時閃爍提醒
     {

@@ -52,7 +52,7 @@ export function expeditionCards(prog: Readonly<Record<string, MapProgress>>, lev
     const run = rr ? [rr.best ? `遠征最快 ${fmtSec(rr.best)}` : '', `本局最高 Lv${rr.lv}`].filter(Boolean).join('・') : '';
     const best = !kills
       ? run
-      : [run, `討伐 ${kills} 次`, p.rec.bestBossSec ? `最快 ${fmtSec(p.rec.bestBossSec)}` : '', p.rec.furyKills ? `暴怒 ${p.rec.furyKills} 次` : '', nightUnlocked(p.rec) ? '深夜已開' : ''].filter(Boolean).join('・');
+      : [run, `討伐 ${kills} 次`, p.rec.bestBossSec && !rr ? `最快 ${fmtSec(p.rec.bestBossSec)}` : '', p.rec.furyKills ? `暴怒 ${p.rec.furyKills} 次` : '', nightUnlocked(p.rec) ? '深夜已開' : ''].filter(Boolean).join('・');
     return {
       id: m.id,
       name: hidden ? '？？？' : m.name,
