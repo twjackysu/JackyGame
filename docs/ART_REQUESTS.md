@@ -38,9 +38,23 @@
   - 驗收：跟 `enemy_mist_wolf` 放在一起畫風不衝突；比霧狼小一號。
 
 ## 需求清單（待產）
-- 據點其他 NPC（技能導師 `npc_hub_skill`、拍賣所 `npc_hub_market`、交易 `npc_hub_trade`、倉庫 `npc_hub_vault`、競技場 `npc_hub_arena`、圖書館員 `npc_hub_codex`）：R-031～033 的風格確定了，可以排（Positive＝角色描述＋NPC 風格句：`anime gacha game character bust portrait, head and shoulders, thick dark clean outline, cel shading, vibrant colors, warm campfire rim light, centered, plain flat white background`；Negative＝共用＋`full body, multiple people, weapon pointing at viewer`）。
-
-- 據點 NPC 現在站在營火四周（D-422），頭像就是他們的「身體」：上面六個 NPC 的頭像排了就會自動換上（`npc_hub_<id>`，沒有圖時寫一個字）。
+- **R-034～R-043　據點 NPC 全身立繪 `npc_body_<id>`**（D-427；Jacky 12/3「NPC 要看起來真的在畫面裡，不要用圈圈代替」）。現在的備援＝圓形頭像（`npc_hub_<id>`）。檔案到了據點就自動換成站在地上的全身圖（高 230px 左右、腳底對齊地面、會面向營火、照火光染色）。
+  - Positive：`<角色描述>, single character, full body standing, three-quarter view, feet visible, anime gacha game character art, thick dark clean outline, cel shading, vibrant colors, warm campfire rim light from one side, centered, plain flat white background`
+  - Negative：共用＋`bust, portrait, cropped feet, sitting, multiple people, weapon pointing at viewer`
+  - 尺寸 832×1216（直的）；匯入：去背 → 高 512 px WebP，檔名 `art-inbox/npc_body_<id>.png`。
+  - 驗收：腳底在圖的最下面（不要留一大塊空白）；和主角 `hero_sword` 放在一起畫風、大小比例不衝突（大約和主角一樣高）。
+  - R-034 `npc_body_captain`（遠征隊長）：`a seasoned silver-haired female expedition captain in a dark leather coat with a short cape, map case at her hip, confident stance`
+  - R-035 `npc_body_shop`（行商）：`a friendly middle-aged traveling merchant with round glasses and a wide-brim hat, big backpack stuffed with goods, holding a small lantern`
+  - R-036 `npc_body_smith`（鐵匠）：`a burly red-bearded blacksmith with a leather apron and rolled-up sleeves, holding a forging hammer over his shoulder`
+  - R-037 `npc_body_skill`（技能導師）：`an elderly sword master in flowing purple-trimmed robes, long white braid, one hand resting on a sheathed katana`
+  - R-038 `npc_body_weapon`（武器架）：`a wooden weapon rack standing on the ground holding a sword, a longbow and a wooden staff, small banner on top (object, no person)`
+  - R-039 `npc_body_market`（拍賣所）：`a cheerful young auctioneer woman in a vest and bow tie, holding a small gavel, standing behind a short wooden podium`
+  - R-040 `npc_body_trade`（交易）：`a calm young courier with a satchel and scarf, holding out a wrapped package with both hands`
+  - R-041 `npc_body_vault`（倉庫）：`a sturdy dwarf-like storehouse keeper with a ring of keys on his belt, standing next to a large iron-bound chest`
+  - R-042 `npc_body_arena`（競技場）：`a muscular arena herald in light plate armor with a red sash, holding a round shield and a horn`
+  - R-043 `npc_body_codex`（圖書館員）：`a gentle bespectacled librarian girl in a long scholar robe, hugging a thick glowing book, a few floating pages around her`
+- **R-044　據點背景放大 `bg_hub_camp`（同一個 key）**：據點變成可以捲動的大地圖（寬 1440，D-427），現在的 832×1216 被放大 1.7 倍、看起來糊。請用同一張圖 img2img／放大到約 1664×2432（denoise 0.3 左右，構圖不要變：營火在 48%／28%），存 WebP < 1 MB。
+- 據點其他 NPC 的圓形頭像（`npc_hub_<id>`）先不用排：全身立繪到了就用不到。
 
 ### 產圖筆記（12/3）
 - NPC 頭像：rembg（isnet-anime）去背 → 從頭頂往下裁正方形（約 75% 寬）→ 圓形遮罩、圓內墊暗棕底 → 256×256 WebP。`seal()` 直接把整張縮進圓章，所以圖本身就要是圓的。
