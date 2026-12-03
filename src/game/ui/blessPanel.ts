@@ -17,7 +17,7 @@ const GAP = 22;
 const DARK_H = 124;
 const DARK_COLOR = 0x9a5ae0;
 
-export function openBlessPanel(scene: Phaser.Scene, offer: readonly EffectDef[], have: readonly EffectDef[], rerolls: number, onPick: (i: number) => void, onReroll: () => void, onGamble?: () => void, gear: readonly EffectDef[] = []): Phaser.GameObjects.Container {
+export function openBlessPanel(scene: Phaser.Scene, offer: readonly EffectDef[], have: readonly EffectDef[], rerolls: number, onPick: (i: number) => void, onReroll: () => void, onGamble?: () => void, gear: readonly EffectDef[] = [], run = false): Phaser.GameObjects.Container {
   const cx = GAME_WIDTH / 2;
   const root = scene.add.container(0, 0).setDepth(1850);
   const owned = [...have, ...gear]; // 搭配提示也看獨特效果裝備
@@ -28,9 +28,9 @@ export function openBlessPanel(scene: Phaser.Scene, offer: readonly EffectDef[],
   const bottom = GAME_HEIGHT - 190; // 最下面留給「重抽」
   const top = bottom - total;
   const headY = top - 150;
-  const title = scene.add.text(cx, headY, t('bless.title'), { fontFamily: TITLE_FONT, fontSize: '54px', color: '#ffd27a', stroke: '#2a1404', strokeThickness: 7 }).setOrigin(0.5);
+  const title = scene.add.text(cx, headY, t(run ? 'run.pickTitle' : 'bless.title'), { fontFamily: TITLE_FONT, fontSize: '54px', color: '#ffd27a', stroke: '#2a1404', strokeThickness: 7 }).setOrigin(0.5);
   root.add(title);
-  root.add(scene.add.text(cx, headY + 52, t('bless.sub'), { fontFamily: UI_FONT, fontSize: '23px', color: '#e8dcc0' }).setOrigin(0.5));
+  root.add(scene.add.text(cx, headY + 52, t(run ? 'run.pickSub' : 'bless.sub'), { fontFamily: UI_FONT, fontSize: '23px', color: '#e8dcc0' }).setOrigin(0.5));
   // 已經有的祝福：一排小圖示＋名字
   if (have.length) {
     const names = have.map((d) => d.name).join('・');

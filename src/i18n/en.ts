@@ -61,6 +61,7 @@ export const en: Partial<Record<MessageKey, string>> = {
   'bless.trig.cooldown': 'Cooldown',
   'bless.trig.boost': 'Boost',
   'bless.trig.variant': 'Try-out',
+  'bless.trig.learn': 'New skill',
   'bless.syn.short': 'Combo: {name}',
   'bless.syn.formed': '✦ Combo: {a} × {b}',
   'bless.syn.pre': 'Combo',

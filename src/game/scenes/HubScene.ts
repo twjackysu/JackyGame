@@ -20,7 +20,7 @@ import { coinOf } from '../rtShop';
 import { cleanRanks, cleanVariants, skillPoints, usedPoints } from '../rtSkills';
 import { getSettings, updateSettings } from '../settings';
 import { loadWeapon, nextWeapon, saveWeapon, WEAPON_NAME } from '../weapon';
-import { WORLD_MAPS } from '../worldMaps';
+import { WORLD_MAPS, worldMap } from '../worldMaps';
 import { playPrologue, prologueSeen } from '../ui/finale';
 import { buildMemoryBook } from '../ui/memoryBook';
 import { openCodexPanel } from '../ui/codexPanel';
@@ -364,14 +364,24 @@ export class HubScene extends Phaser.Scene {
     const nm = this.add.text(L, -h / 2 + 30, c.name, { fontFamily: TITLE_FONT, fontSize: '36px', fontStyle: 'bold', color: c.open ? '#ffffff' : '#8a8fa0' }).setOrigin(0, 0.5);
     box.add(nm);
     box.add(this.add.text(W / 2 - 24, -h / 2 + 30, c.levels, { fontFamily: UI_FONT, fontSize: '24px', fontStyle: '700', color: c.under ? '#ff9a7a' : '#ffd27a' }).setOrigin(1, 0.5));
-    const lines = [t('hub.card.boss', { boss: c.boss, time: c.time })];
+    // 遠征（R2 小樣本，D-421）：有 survivor 的圖點卡片＝遠征，右下角留「自由探索」
+    const run = c.open && !!worldMap(c.id)?.make().survivor;
+    const lines = [run ? t('hub.card.run') : t('hub.card.boss', { boss: c.boss, time: c.time })];
     if (!c.open) lines.push(t('hub.card.lock', { lock: c.lock }));
     else if (c.best) lines.push(t('hub.card.best', { best: c.best }));
     else lines.push(t('hub.card.none'));
     if (c.under) lines.push(t('hub.card.under'));
     box.add(this.add.text(L, -h / 2 + 64, lines.join('\n'), { fontFamily: UI_FONT, fontSize: '22px', color: dim, lineSpacing: 8, wordWrap: { width: W - 60, useAdvancedWrap: true } }).setOrigin(0, 0));
     if (c.fresh) box.add(this.bang(L + nm.width + 30, -h / 2 + 30));
-    if (last && c.open) box.add(this.add.text(W / 2 - 24, h / 2 - 24, t('hub.card.last'), { fontFamily: UI_FONT, fontSize: '19px', color: '#ffd27a' }).setOrigin(1, 0.5));
+    if (run) {
+      const ex = this.add.text(W / 2 - 20, h / 2 - 26, t('hub.card.explore'), { fontFamily: UI_FONT, fontSize: '22px', fontStyle: '700', color: '#ffffff', backgroundColor: '#2a3a24' }).setOrigin(1, 0.5).setPadding(16, 8, 16, 8).setInteractive({ useHandCursor: true });
+      ex.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
+        ev.stopPropagation();
+        SFX.confirm();
+        this.go(() => this.scene.start('RtBattle', { stage: c.id, bot: '' }));
+      });
+      box.add(ex);
+    } else if (last && c.open) box.add(this.add.text(W / 2 - 24, h / 2 - 24, t('hub.card.last'), { fontFamily: UI_FONT, fontSize: '19px', color: '#ffd27a' }).setOrigin(1, 0.5));
     box.setSize(W, h).setInteractive({ useHandCursor: true });
     box.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
       ev.stopPropagation();
@@ -380,7 +390,7 @@ export class HubScene extends Phaser.Scene {
         this.tweens.add({ targets: box, x: x + 8, duration: 50, yoyo: true, repeat: 2, onComplete: () => box.setX(x) });
         return;
       }
-      this.go(() => this.scene.start('RtBattle', { stage: c.id, bot: '' }));
+      this.go(() => this.scene.start('RtBattle', { stage: c.id, bot: '', run }));
     });
     return box;
   }

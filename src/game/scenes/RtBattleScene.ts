@@ -21,7 +21,7 @@ import { AFFIX_COLOR, drawMinimap } from '../rt/MinimapSystem';
 import { coinOf, spendCoin } from '../rtShop';
 import { openBlessList, openBlessPanel, openGambleReveal } from '../ui/blessPanel';
 import { BLESS_CARD, blessSynergy } from '../ui/blessCard';
-import { BLESS_GAMBLE, BLESS_RULES, blessNeed, effectDef, gambleCursePct, type EffectDef } from '../../core/battle/rt/effects';
+import { BLESS_GAMBLE, BLESS_RULES, blessNeed, effectDef, gambleCursePct, runOwns, runXpToNext, type EffectDef } from '../../core/battle/rt/effects';
 import { ELEMENT_LOOK, drawEffectIcon } from '../fx/effectIcon';
 import { addWithAutoSalvage } from '../rtBag';
 import { gearIcon } from '../fx/gearIcons';
@@ -73,7 +73,7 @@ import type { BountyDoneView, LootDropView } from '../../net/views';
 import { EMPTY_SNAP, FURY_UNLOCK, cleanBag, fmtSec, furyUnlocked, loadRecord, nightUnlocked, mergeRun, recordBoss, saveRecord, spend, mapOpen, nextGoal, levelTip, bossKillsOf, frontierAfter, returnIntro, nightIntro, walletOf, type RtRecord, type RunSnap } from '../rtRecord';
 import { bossSlainFlashPeak, levelUpFlash, levelUpPillar } from '../fx/levelUp';
 import { showShieldText } from '../fx/shieldText';
-import { TITLE_FONT, UI_FONT, ceilingZone, fxOffTop, setFxCeiling, bannerBusy, bigText, captionStyle, clearBattleTexts, dangerVignette, floatNumber, hitSparks, pinBanner, reserveBanner, setBannerAvoid, shockRing, softFlash, sparks, ultFlash } from '../fx/feel';
+import { TITLE_FONT, UI_FONT, ceilingZone, fadeOutThen, fxOffTop, setFxCeiling, bannerBusy, bigText, captionStyle, clearBattleTexts, dangerVignette, floatNumber, hitSparks, pinBanner, reserveBanner, setBannerAvoid, shockRing, softFlash, sparks, ultFlash } from '../fx/feel';
 import { comboAdd, comboContinues, comboSize, comboText, type Combo } from '../fx/comboNumber';
 import { playDeath } from '../fx/deathFx';
 import { bowLineLook, dangerAlpha, dodgeFeedback, enemyImpact, fxLead, groundPalette, hitLook, skillBadge } from '../fx/hitTint';
@@ -427,6 +427,9 @@ export class RtBattleScene extends Phaser.Scene {
   /** 第 78 輪：燼紅裂谷首次討伐後等著播通關演出（星隕高原等「番外　完」卡）——教學小字先不講（以前「大招充滿了！」在結語和演出之間冒出來，馬上被演出蓋掉） */
   private storySoon = false;
   /** 燼火祝福（P2，D-343）：已經送出選擇的那一手（等 core 處理，不要重開面板）／看到新的一手的時間／HUD 計量字 */
+  /** 遠征（R2，D-421）：本局等級、計時、Boss 倒數 */
+  private runMode = false;
+  private runHud: Phaser.GameObjects.Text | null = null;
   private blessSent: string[] | null = null;
   private blessSeen: string[] | null = null;
   private blessAt = 0;
@@ -560,7 +563,7 @@ export class RtBattleScene extends Phaser.Scene {
     super('RtBattle');
   }
 
-  init(data: { stage?: string; seed?: number; bot?: string; via?: string }): void {
+  init(data: { stage?: string; seed?: number; bot?: string; via?: string; run?: boolean }): void {
     this.via = data.via ?? '';
     this.warpAt = -1;
     this.chapterUntil = 0; this.rareAt = -1e9; this.slainUntil = 0; this.uniqueUntil = 0; this.uniqueBanner = null;
@@ -572,9 +575,12 @@ export class RtBattleScene extends Phaser.Scene {
     const wm = worldMap(this.stageId);
     if (wm && !STAGES[wm.id]) STAGES[wm.id] = wm.make();
     if (!STAGES[this.stageId]) this.stageId = 'forest_entry';
+    // 遠征（R2，D-421）：關卡有 survivor 才開（?run 也可以，驗收截圖用）
+    this.runMode = (!!data.run || q.has('run')) && !!STAGES[this.stageId]?.survivor;
+    this.runHud = null;
     this.seed = data.seed ?? Number(q.get('seed') ?? 1);
     const b = (data.bot !== undefined ? data.bot : q.get('bot')) as keyof typeof BOT_PROFILES | null;
-    this.bot = b && BOT_PROFILES[b] ? new PlayerBot({ ...BOT_PROFILES[b], ult: true, potionAtPct: b === 'auto' ? undefined : 35, ...(wm ? { campfireBelowPotions: 8, advanceTo: wm.bossAt } : {}) }, b) : null;
+    this.bot = b && BOT_PROFILES[b] ? new PlayerBot({ ...BOT_PROFILES[b], ult: true, potionAtPct: b === 'auto' ? undefined : 35, ...(wm && !this.runMode ? { campfireBelowPotions: 8, advanceTo: wm.bossAt } : {}) }, b) : null;
     this.botName = this.bot ? b : null;
     // 第 63 輪：記住上次玩的大地圖，標題那顆按鈕會亮金框＋▶
     if (wm && !this.bot) {
@@ -597,8 +603,8 @@ export class RtBattleScene extends Phaser.Scene {
     const rec0 = this.tracked || big ? loadRecord(this.stageId) : {};
     this.bagSt = this.tracked || big ? cleanBag(rec0) : { bag: [], equip: {} };
     this.runSalt = (((rec0.runs ?? 0) + 1) * 2654435761 + this.seed * 40503) >>> 0;
-    this.s = createBattle({ stageId: this.stageId, seed: this.seed, level: rec0.level, xp: rec0.xp, bonus: this.tracked || big ? bonusOf(this.bagSt) : undefined, skillMods: this.tracked ? mergeMods(skillModsOf(this.bagSt), rankMods(cleanRanks(rec0.skills, rec0.level ?? 1))) : big ? skillModsOf(this.bagSt) : undefined, skillVariants: this.tracked ? cleanVariants(rec0.variants, cleanRanks(rec0.skills, rec0.level ?? 1)) : undefined, night: this.tracked && !!rec0.night && nightUnlocked(rec0), weapon: this.tracked || worldMap(this.stageId) ? weaponSetup(loadWeapon()) : undefined, autoSkills: this.bot ? undefined : getSettings().autoSkills, bless: this.tracked && !this.bot, effects: this.tracked || big ? effectsOf(this.bagSt) : undefined });
-    if (this.tracked && !this.bot) onlineLoot.start(this.stageId, !!this.s.night, loadWeapon(), (done, defId, drops) => this.onlineBounty(done, defId, drops));
+    this.s = createBattle({ stageId: this.stageId, seed: this.seed, level: rec0.level, xp: rec0.xp, bonus: this.tracked || big ? bonusOf(this.bagSt) : undefined, skillMods: this.tracked ? mergeMods(skillModsOf(this.bagSt), rankMods(cleanRanks(rec0.skills, rec0.level ?? 1))) : big ? skillModsOf(this.bagSt) : undefined, skillVariants: this.tracked ? cleanVariants(rec0.variants, cleanRanks(rec0.skills, rec0.level ?? 1)) : undefined, night: this.tracked && !!rec0.night && nightUnlocked(rec0), weapon: this.tracked || worldMap(this.stageId) ? weaponSetup(loadWeapon()) : undefined, autoSkills: this.bot ? undefined : getSettings().autoSkills, bless: this.tracked && !this.bot, effects: this.tracked || big ? effectsOf(this.bagSt) : undefined, run: this.runMode });
+    if (this.tracked && !this.bot) onlineLoot.start(this.stageId, !!this.s.night, loadWeapon(), (done, defId, drops) => this.onlineBounty(done, defId, drops), this.runMode);
     this.ctl = loadControls();
     this.saved = EMPTY_SNAP;
     this.bossTimed = false;
@@ -1087,7 +1093,8 @@ export class RtBattleScene extends Phaser.Scene {
     const bo = this.s.bless?.offer;
     // 送出的選擇 1.5 秒後 core 還沒處理（指令被別的流程清掉）→ 當作沒送，重新開面板
     if (bo && bo === this.blessSent && this.time.now - this.blessSentAt > 1500) this.blessSent = null;
-    if (bo && bo !== this.blessSent && !this.storySoon && this.time.now >= this.slainUntil) {
+    // Bot 示範：Bot 自己會選（不開面板，免得卡住）
+    if (bo && !this.bot && bo !== this.blessSent && !this.storySoon && this.time.now >= this.slainUntil) {
       if (this.blessSeen !== bo) {
         this.blessSeen = bo;
         this.blessAt = this.time.now + (this.blessSent ? 0 : 400);
@@ -1122,14 +1129,17 @@ export class RtBattleScene extends Phaser.Scene {
     this.ambient?.update(dt, this.ox, this.oy);
     this.draw();
     if (this.arriveAt >= 0) this.arrivePose();
-    this.idleHint();
-    this.zoneBanner();
-    this.updateFireBtn();
+    if (!this.runMode) {
+      this.idleHint();
+      this.zoneBanner();
+      this.updateFireBtn();
+      this.memoryCheck();
+      this.encounterCheck();
+      this.gateCheck();
+      this.streakHint();
+    }
     this.chestHint();
-    this.memoryCheck();
-    this.encounterCheck();
-    this.gateCheck();
-    this.streakHint();
+    this.drawRunHud();
     if (this.s.tick % (10 * TICKS_PER_SEC) === 0) this.persist();
     if (this.s.outcome !== 'running') this.finish();
   }
@@ -1262,7 +1272,7 @@ export class RtBattleScene extends Phaser.Scene {
       this.blessRoot = null;
       if (this.menu === root) this.menu = null;
     };
-    const root = openBlessPanel(this, this.blessDefs(offer), this.blessDefs(b.taken), b.rerolls, (i) => send({ type: 'bless', pick: i }), () => send({ type: 'bless', reroll: true }), b.dark ? () => send({ type: 'bless', gamble: true }) : undefined, this.blessDefs(b.perm ?? []));
+    const root = openBlessPanel(this, this.blessDefs(offer), this.blessDefs(b.taken), b.rerolls, (i) => send({ type: 'bless', pick: i }), () => send({ type: 'bless', reroll: true }), b.dark ? () => send({ type: 'bless', gamble: true }) : undefined, this.blessDefs(b.perm ?? []), !!this.s.run);
     this.blessRoot = root;
     this.menu = root;
   }
@@ -1292,7 +1302,7 @@ export class RtBattleScene extends Phaser.Scene {
     });
     if (b.off) return;
     // 點擊區：火苗＋往左排的圖示（跟著祝福數變寬）
-    const zw = 92 + b.taken.length * 50;
+    const zw = 92 + Math.min(this.s.run ? 6 : 99, b.taken.length) * 50;
     if (!this.blessZone) {
       this.blessZone = this.add.zone(0, 0, 10, 10).setOrigin(1, 0.5).setDepth(61).setInteractive({ useHandCursor: true });
       this.blessZone.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
@@ -1305,12 +1315,14 @@ export class RtBattleScene extends Phaser.Scene {
       this.blessZone.setPosition(GAME_WIDTH, 204).setSize(zw, 104);
       this.blessZone.input?.hitArea.setTo(0, 0, zw, 104);
     }
-    const full = b.taken.length >= BLESS_RULES.max;
-    const need = blessNeed(b.taken.length);
+    const run = this.s.run;
+    const full = !run && b.taken.length >= BLESS_RULES.max;
+    const need = run ? runXpToNext(run.level) : blessNeed(b.taken.length);
+    const meter = run ? run.xp : b.meter;
     const x0 = GAME_WIDTH - 46;
     const y0 = 196;
-    // 計量：火苗＋一圈進度；滿了會跳動
-    const ratio = full ? 0 : Math.min(1, b.meter / need);
+    // 計量：火苗＋一圈進度；滿了會跳動（遠征：本局經驗）
+    const ratio = full ? 0 : Math.min(1, meter / need);
     const pulse = ratio >= 1 ? 1 + 0.08 * Math.sin(this.time.now / 90) : 1;
     drawEffectIcon(g, x0, y0, 24 * pulse, 'fire', full);
     if (!full) {
@@ -1318,7 +1330,7 @@ export class RtBattleScene extends Phaser.Scene {
       if (ratio > 0) g.lineStyle(6, 0xffb050, 1).beginPath().arc(x0, y0, 33, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio, false).strokePath();
     }
     this.blessTxt ??= this.add.text(x0, y0 + 36, '', { fontFamily: UI_FONT, fontSize: '17px', fontStyle: '700', color: '#ffd9a0', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(60);
-    this.blessTxt.setText(full ? '' : `${Math.min(b.meter, need)}/${need}`);
+    this.blessTxt.setText(run ? `Lv${run.level}` : full ? '' : `${Math.min(b.meter, need)}/${need}`);
     // 燼痕（D-383，翻牌的代價）：火苗下面一顆暗紅的記號，幾層就幾道裂痕
     if (b.curse) {
       const cy = y0 + 84;
@@ -1331,7 +1343,8 @@ export class RtBattleScene extends Phaser.Scene {
       }
     }
     // 身上的祝福：往左排
-    const defs = this.blessDefs(b.taken);
+    // 遠征拿得多：只排最近 6 個（全部點火苗看）
+    const defs = this.blessDefs(run ? b.taken.slice(-6) : b.taken);
     defs.forEach((d, i) => drawEffectIcon(g, x0 - 66 - i * 50, y0, 21, d.element, false, d.glyph));
     // 影步：下一擊必暴準備好了 → 主角腳下一圈紫光
     if (b.critUntil !== undefined && b.critUntil >= this.s.tick) {
@@ -2113,12 +2126,12 @@ export class RtBattleScene extends Phaser.Scene {
       const back = back0 && this.s.night ? nightIntro(back0, STAGES[this.stageId]!.name) : back0;
       // 選過「助」、這次會來道謝的人（以前只能剛好走過去才發現）→ 開場大字多一行提醒
       const wait = this.encThanks.length ? '\n✦ 你幫過的人在老地方等你' : '';
-      const intro0 = (back ?? st0.intro ?? '怪物會重生・5 分鐘能打倒幾隻？\n打不過就退回營火（怪不追進來）') + wait;
+      const intro0 = this.runMode ? tr('run.intro') : (back ?? st0.intro ?? '怪物會重生・5 分鐘能打倒幾隻？\n打不過就退回營火（怪不追進來）') + wait;
       // D-230：從上次休息的營火出發時說一聲（不然以為存檔跑掉了）；已經三行以上就不加
       const intro = this.resumed && intro0.split('\n').length < 3 ? `${intro0}\n（從上次休息的營火出發）` : intro0;
       const nl = intro.split('\n').length; // 三行以上往上挪、四行字小一號（不壓到下方 MP 鍵）
       // 第 169 輪（D-366）：全新玩家的第一張圖不出金色大字——目標字條亮一下代替，操作說明馬上出（以前要等 7.5 秒）
-      if (!this.bot && skipFirstIntro({ firstMap: this.stageId === WORLD_MAPS[0]!.id, returning: !!back, hintSeen: this.hintSeen(), extra: !!wait || this.resumed })) {
+      if (!this.bot && !this.runMode && skipFirstIntro({ firstMap: this.stageId === WORLD_MAPS[0]!.id, returning: !!back, hintSeen: this.hintSeen(), extra: !!wait || this.resumed })) {
         this.introStr = '';
         this.tipBusy = false;
         this.pulseGoal();
@@ -5709,7 +5722,7 @@ export class RtBattleScene extends Phaser.Scene {
       // 以前打倒過、光門已經開著（第 55 輪）：舊玩家回來時目標字條也提光門，不只說「往北打狼王」
       const fwd = this.gates.find((q) => !q.back);
       this.gateAhead = fwd ? worldMap(fwd.to)?.name ?? '' : '';
-      this.goal.setText(bossDef ? (done ? `✔ ${bossDef.name} 已討伐${this.gateWaits ? '' : big && this.goalNext ? `\n▶ ${this.goalNext}` : '・離開巢穴可再挑戰'}` : this.goalBefore && this.goalNext ? `${this.gateAhead ? `光門通往${this.gateAhead}・` : ''}${bossDef.name}可以再挑戰\n▶ ${this.goalNext}` : this.gateAhead ? `目標：打倒${bossDef.name}・光門通往${this.gateAhead}` : `目標：往北，打倒${bossDef.name}`) : '');
+      this.goal.setText(this.runMode ? '' : bossDef ? (done ? `✔ ${bossDef.name} 已討伐${this.gateWaits ? '' : big && this.goalNext ? `\n▶ ${this.goalNext}` : '・離開巢穴可再挑戰'}` : this.goalBefore && this.goalNext ? `${this.gateAhead ? `光門通往${this.gateAhead}・` : ''}${bossDef.name}可以再挑戰\n▶ ${this.goalNext}` : this.gateAhead ? `目標：打倒${bossDef.name}・光門通往${this.gateAhead}` : `目標：往北，打倒${bossDef.name}`) : '');
       textColor(this.goal, done ? '#9fe8a0' : '#ffd27a');
       // 老玩家的兩行長字講幾秒就收（rt/goalFade）；字換了重新亮
       if (this.goal.text !== this.goalShown) { this.goalShown = this.goal.text; this.goalShownAt = this.time.now; }
@@ -5831,6 +5844,15 @@ export class RtBattleScene extends Phaser.Scene {
       // 冷卻中也留著招式名（第 45 輪：以前冷卻時只剩數字，新手打一陣子五顆鍵全是「4.8」「2.3」，記不住哪顆是哪招）
       const nm = i === 4 ? '閃避' : skillDef(this.s, id)!.name;
       const bt = this.btnText[i]!;
+      // 遠征：還沒學會的招整顆暗掉、寫「未學」（升級三選一才拿得到）
+      if (i < 4 && !runOwns(s, id)) {
+        g.fillStyle(0x000000, 0.72).fillCircle(x, y, R);
+        bt.setText(small ? '' : `${nm}\n${tr('run.locked')}`);
+        textColor(bt, '#77706a');
+        this.glyphImgs[i]?.setVisible(false);
+        this.autoBadges[i]?.setVisible(false);
+        return;
+      }
       bt.setText(small ? compactLabel(left, cdText(left)) : left > 0 ? `${nm}\n${cdText(left)}` : nm);
       if (small) this.showGlyph(i, x, y, R, id, skillDef(this.s, id), left > 0);
       else this.glyphImgs[i]?.setVisible(false);
@@ -5925,7 +5947,51 @@ export class RtBattleScene extends Phaser.Scene {
     }
   }
 
+  /** 遠征的 HUD：上方中間「本局 Lv・時間」；Boss 出來後換成逃走倒數 */
+  private drawRunHud(): void {
+    const run = this.s.run;
+    if (!run) return;
+    const sec = Math.floor(this.s.tick / TICKS_PER_SEC);
+    const mmss = (n: number): string => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+    const st = STAGES[this.stageId]!.survivor!;
+    const txt = run.bossUntil !== undefined
+      ? tr('run.hudBoss', { lv: run.level, left: mmss(Math.max(0, Math.ceil((run.bossUntil - this.s.tick) / TICKS_PER_SEC))) })
+      : tr('run.hud', { lv: run.level, time: mmss(sec), boss: mmss(Math.max(0, Math.ceil((st.bossAtTicks - this.s.tick) / TICKS_PER_SEC))) });
+    this.runHud ??= this.add.text(GAME_WIDTH / 2, 240, '', { fontFamily: UI_FONT, fontSize: '24px', fontStyle: '700', color: '#ffe0a0', stroke: '#000', strokeThickness: 5, align: 'center' }).setOrigin(0.5, 0).setDepth(60).setScrollFactor(0);
+    if (this.runHud.text !== txt) this.runHud.setText(txt);
+    this.runHud.setColor(run.bossUntil !== undefined ? '#ff9a7a' : '#ffe0a0');
+  }
+
+  /** 遠征結束：結果（過關／Boss 逃走／倒下）、這趟的本局等級與戰利品；回據點或再出發 */
+  private finishRun(): void {
+    this.ended = true;
+    this.persist();
+    const s = this.s;
+    const run = s.run!;
+    const r = summarize(s);
+    const win = run.result === 'clear';
+    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0).setDepth(75).setScrollFactor(0);
+    this.tweens.add({ targets: dim, fillAlpha: 0.6, duration: 500 });
+    this.add.rectangle(GAME_WIDTH / 2, 600, 600, 460, 0x120c06, 0.94).setStrokeStyle(3, win ? 0xffd27a : 0x8a5050, 0.9).setDepth(78).setScrollFactor(0);
+    if (win) SFX.confirm();
+    const sec = Math.floor(s.tick / TICKS_PER_SEC);
+    const head = win ? tr('run.clear') : run.result === 'escaped' ? tr('run.escaped') : tr('run.down');
+    bigText(this, GAME_WIDTH / 2, 430, head, win ? '#ffd27a' : '#ff8a8a', 60, -1);
+    const lines = tr('run.result', { time: `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, lv: run.level, kills: r.kills, coin: s.loot?.gold ?? 0, dust: s.loot?.dust ?? 0, crystal: s.loot?.crystal ?? 0, gear: s.gearGot?.length ?? 0 });
+    this.add.text(GAME_WIDTH / 2, 560, lines, { fontFamily: UI_FONT, fontSize: '25px', color: '#ffffff', stroke: '#000', strokeThickness: 5, align: 'center', lineSpacing: 10 }).setOrigin(0.5).setDepth(80).setScrollFactor(0);
+    const mk = (y: number, label: string, fn: () => void): void => {
+      const b = this.add.text(GAME_WIDTH / 2, y, label, { fontFamily: UI_FONT, fontSize: '30px', fontStyle: '700', color: '#ffffff', backgroundColor: '#3a2a14' }).setOrigin(0.5).setPadding(30, 12, 30, 12).setDepth(80).setScrollFactor(0).setInteractive({ useHandCursor: true });
+      b.on('pointerdown', () => {
+        SFX.confirm();
+        fn();
+      });
+    };
+    mk(700, tr('run.again'), () => this.scene.restart({ stage: this.stageId, seed: this.seed + 1, bot: this.botName ?? '', run: true }));
+    mk(790, tr('run.toHub'), () => fadeOutThen(this, 400, () => this.scene.start('Hub')));
+  }
+
   private finish(): void {
+    if (this.runMode) return this.finishRun();
     this.ended = true;
     const r = summarize(this.s);
     const win = r.victory;

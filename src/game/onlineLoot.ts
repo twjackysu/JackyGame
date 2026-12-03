@@ -46,7 +46,7 @@ function story(op: (client: GameClient, characterId: string) => Promise<{ charac
 }
 
 export const onlineLoot = {
-  start(stageId: string, night: boolean, weapon: WeaponView, claimed?: OnSynced): void {
+  start(stageId: string, night: boolean, weapon: WeaponView, claimed?: OnSynced, run = false): void {
     if (!import.meta.env.VITE_SERVER_URL) return;
     seq = 0;
     onClaim = claimed ?? null;
@@ -56,7 +56,7 @@ export const onlineLoot = {
         const me = await onlineActive(client, weapon);
         // 進場先把伺服器的行囊／錢包換進舊 key（本機之前留下的不算數）
         synced(me, characterCache.ticket());
-        const { battleId } = await client.call('battle.start', { characterId: me.id, stageId, night });
+        const { battleId } = await client.call('battle.start', { characterId: me.id, stageId, night, ...(run ? { run: true } : {}) });
         return { characterId: me.id, battleId };
       } catch (e) {
         onlineLootStatus.error = e instanceof Error ? e.message : String(e);

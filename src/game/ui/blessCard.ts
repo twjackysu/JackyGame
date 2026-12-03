@@ -6,9 +6,11 @@
 import type { EffectDef } from '../../core/battle/rt/effects';
 
 /** 這個效果靠什麼觸發（卡片右上的小標） */
-export type BlessTrigger = 'attack' | 'skill' | 'dodge' | 'kill' | 'crit' | 'guard' | 'execute' | 'cooldown' | 'boost' | 'variant';
+export type BlessTrigger = 'learn' | 'attack' | 'skill' | 'dodge' | 'kill' | 'crit' | 'guard' | 'execute' | 'cooldown' | 'boost' | 'variant';
 
 export function blessTrigger(d: EffectDef): BlessTrigger {
+  if (d.id.startsWith('learn:')) return 'learn';
+  if (d.id.startsWith('up:')) return 'boost';
   if (d.variant) return 'variant';
   if (d.onAttack) return 'attack';
   if (d.onSkillHit) return 'skill';
