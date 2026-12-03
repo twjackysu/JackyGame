@@ -100,6 +100,11 @@ export class HubScene extends Phaser.Scene {
     const g = this.add.graphics();
     g.fillGradientStyle(0x070912, 0x070912, 0x1a1020, 0x1a1020, 1).fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
     g.fillStyle(0x2a1a12, 0.55).fillEllipse(GAME_WIDTH / 2, 330, 760, 260);
+    // R-030 營地背景圖到了就鋪滿（壓暗，卡片的字才清楚）
+    if (this.textures.exists('bg_hub_camp')) {
+      const bg = this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'bg_hub_camp');
+      bg.setScale(Math.max(GAME_WIDTH / bg.width, GAME_HEIGHT / bg.height)).setAlpha(0.55);
+    }
     const glow = this.add.image(GAME_WIDTH / 2, 300, 'glow').setScale(4).setAlpha(0.35).setBlendMode(Phaser.BlendModes.ADD).setTint(0xff9a4a);
     this.tweens.add({ targets: glow, alpha: 0.5, scale: 4.3, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.add.particles(GAME_WIDTH / 2, 330, 'ember', { x: { min: -40, max: 40 }, lifespan: { min: 1200, max: 2600 }, speedY: { min: -90, max: -40 }, speedX: { min: -15, max: 15 }, scale: { start: 0.7, end: 0 }, alpha: { start: 1, end: 0 }, frequency: 120, blendMode: Phaser.BlendModes.ADD, advance: 2000 });
@@ -135,7 +140,7 @@ export class HubScene extends Phaser.Scene {
     cg.fillStyle(0x2a1606, 0.92).fillRoundedRect(-320, -78, 640, 156, 22);
     cg.lineStyle(4, 0xffd27a, 1).strokeRoundedRect(-320, -78, 640, 156, 22);
     cap.add(cg);
-    cap.add(this.seal(-252, 0, '征', 0xffb35a, 50));
+    cap.add(this.seal(-252, 0, '征', 0xffb35a, 50, 'captain'));
     cap.add(this.add.text(-180, -40, t('hub.captain'), { fontFamily: UI_FONT, fontSize: '22px', color: '#ffd27a' }).setOrigin(0, 0.5));
     cap.add(this.add.text(-180, 2, t('hub.depart'), { fontFamily: TITLE_FONT, fontSize: '40px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0, 0.5));
     if (nextUp) cap.add(this.add.text(-180, 46, t(first ? 'hub.firstTrip' : 'hub.nextUp', { map: nextUp.name, lv: nextUp.levels }), { fontFamily: UI_FONT, fontSize: '22px', color: '#e8dcc0' }).setOrigin(0, 0.5));
@@ -185,12 +190,20 @@ export class HubScene extends Phaser.Scene {
     small(cx + 220, t('hub.toTitle'), () => this.go(() => this.scene.start('Title')));
   }
 
-  private seal(x: number, y: number, ch: string, color: number, r: number): Phaser.GameObjects.Container {
+  /** NPC 的圓章：有立繪（R-031～，`npc_hub_<id>`）就放立繪頭像，沒有就寫一個字 */
+  private seal(x: number, y: number, ch: string, color: number, r: number, id: string): Phaser.GameObjects.Container {
     const c = this.add.container(x, y);
     const g = this.add.graphics();
     g.fillStyle(0x0a0608, 0.9).fillCircle(0, 0, r);
     g.lineStyle(3, color, 1).strokeCircle(0, 0, r).lineStyle(1, color, 0.5).strokeCircle(0, 0, r - 6);
     c.add(g);
+    const key = `npc_hub_${id}`;
+    if (this.textures.exists(key)) {
+      const im = this.add.image(0, 0, key);
+      im.setScale(((r - 4) * 2) / Math.max(im.width, im.height));
+      c.add(im);
+      return c;
+    }
     c.add(this.add.text(0, 0, ch, { fontFamily: TITLE_FONT, fontSize: `${Math.round(r * 1.05)}px`, fontStyle: 'bold', color: `#${color.toString(16).padStart(6, '0')}` }).setOrigin(0.5));
     return c;
   }
@@ -208,7 +221,7 @@ export class HubScene extends Phaser.Scene {
     g.lineStyle(2, n.color, 0.55).strokeRoundedRect(-CW / 2, -h / 2, CW, h, 16);
     c.add(g);
     const r = Math.min(34, h / 2 - 12);
-    c.add(this.seal(-CW / 2 + r + 14, 0, n.seal, n.color, r));
+    c.add(this.seal(-CW / 2 + r + 14, 0, n.seal, n.color, r, n.id));
     const tx = -CW / 2 + r * 2 + 28;
     c.add(this.add.text(tx, -16, n.name, { fontFamily: UI_FONT, fontSize: '27px', fontStyle: '700', color: '#ffffff' }).setOrigin(0, 0.5));
     c.add(this.add.text(tx, 20, n.desc, { fontFamily: UI_FONT, fontSize: '19px', color: '#b8b0a0', wordWrap: { width: CW / 2 - tx - 12, useAdvancedWrap: true } }).setOrigin(0, 0.5));
