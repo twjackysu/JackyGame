@@ -1,5 +1,6 @@
 // 據點「燼火營地」（第四期 R1，design/28 §4）：標題 → 出發 → 這裡。每個 NPC 管一件事，面板沿用營火的（campPanels.ts）；
-// 遠征隊長＝選關。圖還沒到（ART_REQUESTS R-030～），先用程式畫的攤位卡片：一個圓章字＋名字＋一行說明＋狀態。
+// 遠征隊長＝選關。12/3 Jacky：「太像選單」→ 改成走得動的營地（D-422）：點地面／WASD 走過去，靠近 NPC 下面出現「對話」鈕
+// （兩個都在附近＝離主角近的優先），點 NPC 本人＝走過去並打開。NPC 有立繪（npc_hub_<id>）就放立繪圓章，沒有就寫一個字。
 import Phaser from 'phaser';
 import { SFX } from '../../audio/sfx';
 import { playMusic } from '../../audio/music';
@@ -9,7 +10,7 @@ import { UNIQUE_IDS } from '../../core/battle/rt/gear';
 import { t } from '../../i18n';
 import { clickBackButton, setBackHandler } from '../backButton';
 import { bagCtxFor, marketFor, saveBag, saveSkills, shopCtxFor, tradeFor, warehouseFor, type CampHost } from '../campPanels';
-import { GAME_HEIGHT, GAME_WIDTH, TALL } from '../config';
+import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { lastMap, loadExpedition, markExpeditionSeen, type ExpeditionCard } from '../expedition';
 import { fadeOutThen, TITLE_FONT, UI_FONT } from '../fx/feel';
 import { loadMemories, MEMORIES } from '../memories';
@@ -19,7 +20,7 @@ import { cleanBag, loadRecord, mapOpen, walletOf } from '../rtRecord';
 import { coinOf } from '../rtShop';
 import { cleanRanks, cleanVariants, skillPoints, usedPoints } from '../rtSkills';
 import { getSettings, updateSettings } from '../settings';
-import { loadWeapon, nextWeapon, saveWeapon, WEAPON_NAME } from '../weapon';
+import { heroKey, loadWeapon, nextWeapon, saveWeapon, WEAPON_NAME } from '../weapon';
 import { WORLD_MAPS, worldMap } from '../worldMaps';
 import { playPrologue, prologueSeen } from '../ui/finale';
 import { buildMemoryBook } from '../ui/memoryBook';
@@ -36,8 +37,8 @@ import { openWeaponPick, weaponChosen } from '../ui/weaponPick';
 
 /** 等級、行囊、技能點、錢包都存在第一張圖的紀錄裡（D-114 共用） */
 const HOME = WORLD_MAPS[0]!.id;
-const CW = 330;
-const CH_MAX = 150;
+/** 走路速度（像素／秒）、靠近多少算「在旁邊」 */
+const WALK = { speed: 380, talkR: 150 } as const;
 
 interface Npc {
   id: string;
@@ -47,12 +48,25 @@ interface Npc {
   desc: string;
   badge?: string;
   open: () => void;
+  /** 站的位置（paint 時算好） */
+  x?: number;
+  y?: number;
+  tag?: Phaser.GameObjects.Text;
 }
 
 export class HubScene extends Phaser.Scene {
   private menu: Phaser.GameObjects.Container | null = null;
   private board: Phaser.GameObjects.Container | null = null;
   private busy = false;
+  private npcs: Npc[] = [];
+  private hero: Phaser.GameObjects.Image | null = null;
+  private goal: { x: number; y: number; npc?: Npc } | null = null;
+  private near: Npc | null = null;
+  private talk: Phaser.GameObjects.Container | null = null;
+  private keys: Record<string, Phaser.Input.Keyboard.Key> = {};
+  private heroAt = { x: GAME_WIDTH / 2, y: 0 };
+  private area = { x0: 40, x1: GAME_WIDTH - 40, y0: 260, y1: GAME_HEIGHT - 220 };
+  private fireY = 300;
 
   constructor() {
     super('Hub');
@@ -62,7 +76,25 @@ export class HubScene extends Phaser.Scene {
     this.menu = null;
     this.board = null;
     this.busy = false;
+    this.hero = null;
+    this.goal = null;
+    this.near = null;
+    this.heroAt = { x: GAME_WIDTH / 2, y: 0 };
     playMusic('title');
+    const kb = this.input.keyboard;
+    if (kb) this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,ENTER') as Record<string, Phaser.Input.Keyboard.Key>;
+    // 點地面（或按住拖）＝走過去；點到 NPC 由 NPC 自己處理
+    const walkTo = (p: Phaser.Input.Pointer): void => {
+      if (this.menu || this.busy || !this.hero) return;
+      if (p.y < this.area.y0 - 80 || p.y > GAME_HEIGHT - 130) return; // 上面的狀態列、下面的按鈕列不算地面
+      this.goal = { x: p.worldX, y: p.worldY };
+    };
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (!over.length) walkTo(p);
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (p.isDown && this.goal && !this.goal.npc) walkTo(p);
+    });
     this.drawYard();
     setBackHandler(this, () => {
       if (this.menu) {
@@ -99,15 +131,20 @@ export class HubScene extends Phaser.Scene {
   private drawYard(): void {
     const g = this.add.graphics();
     g.fillGradientStyle(0x070912, 0x070912, 0x1a1020, 0x1a1020, 1).fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-    g.fillStyle(0x2a1a12, 0.55).fillEllipse(GAME_WIDTH / 2, 330, 760, 260);
-    // R-030 營地背景圖到了就鋪滿（壓暗，卡片的字才清楚）
+    // R-030 營地背景圖：寬度鋪滿、靠上對齊（營火在圖的 48%／27% 處）；沒有圖就程式畫一塊火光照到的地面
+    this.fireY = 300;
+    let fx = GAME_WIDTH / 2;
     if (this.textures.exists('bg_hub_camp')) {
-      const bg = this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'bg_hub_camp');
-      bg.setScale(Math.max(GAME_WIDTH / bg.width, GAME_HEIGHT / bg.height)).setAlpha(0.55);
-    }
-    const glow = this.add.image(GAME_WIDTH / 2, 300, 'glow').setScale(4).setAlpha(0.35).setBlendMode(Phaser.BlendModes.ADD).setTint(0xff9a4a);
+      const bg = this.add.image(GAME_WIDTH / 2, 0, 'bg_hub_camp').setOrigin(0.5, 0);
+      const sc = Math.max(GAME_WIDTH / bg.width, GAME_HEIGHT / bg.height);
+      bg.setScale(sc).setY(Math.min(0, GAME_HEIGHT - bg.height * sc) / 2).setAlpha(0.9);
+      this.fireY = Math.round(bg.y + bg.height * sc * 0.28);
+      fx = Math.round(GAME_WIDTH / 2 + (bg.width * sc) * (0.48 - 0.5));
+    } else g.fillStyle(0x2a1a12, 0.55).fillEllipse(GAME_WIDTH / 2, this.fireY + 30, 760, 260);
+    this.area = { x0: 50, x1: GAME_WIDTH - 50, y0: this.fireY + 110, y1: GAME_HEIGHT - 230 };
+    const glow = this.add.image(fx, this.fireY, 'glow').setScale(4).setAlpha(0.35).setBlendMode(Phaser.BlendModes.ADD).setTint(0xff9a4a);
     this.tweens.add({ targets: glow, alpha: 0.5, scale: 4.3, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.add.particles(GAME_WIDTH / 2, 330, 'ember', { x: { min: -40, max: 40 }, lifespan: { min: 1200, max: 2600 }, speedY: { min: -90, max: -40 }, speedX: { min: -15, max: 15 }, scale: { start: 0.7, end: 0 }, alpha: { start: 1, end: 0 }, frequency: 120, blendMode: Phaser.BlendModes.ADD, advance: 2000 });
+    this.add.particles(fx, this.fireY + 30, 'ember', { x: { min: -40, max: 40 }, lifespan: { min: 1200, max: 2600 }, speedY: { min: -90, max: -40 }, speedX: { min: -15, max: 15 }, scale: { start: 0.7, end: 0 }, alpha: { start: 1, end: 0 }, frequency: 120, blendMode: Phaser.BlendModes.ADD, advance: 2000 });
   }
 
   /** 整個營地（面板關掉、換武器後重畫：狀態字要更新） */
@@ -129,35 +166,20 @@ export class HubScene extends Phaser.Scene {
     });
     root.add(this.add.text(cx, 160, t('hub.wallet', { coin, dust: wal.dust, crystal: wal.crystal }), { fontFamily: UI_FONT, fontSize: '21px', color: '#c8b890' }).setOrigin(0.5));
 
-    // 遠征隊長（選關）：最大的一張，在營火前面
+    // 遠征隊長（選關）：營火正前方
     const cards = loadExpedition(lv);
     const fresh = cards.some((c) => c.fresh);
     const first = !rec.runs && !(rec.bossKills ?? 0);
     const nextUp = cards.filter((c) => c.open).find((c) => !c.best) ?? cards.filter((c) => c.open).pop();
-    const capY = 300 + Math.round(TALL * 0.15);
-    const cap = this.add.container(cx, capY);
-    const cg = this.add.graphics();
-    cg.fillStyle(0x2a1606, 0.92).fillRoundedRect(-320, -78, 640, 156, 22);
-    cg.lineStyle(4, 0xffd27a, 1).strokeRoundedRect(-320, -78, 640, 156, 22);
-    cap.add(cg);
-    cap.add(this.seal(-252, 0, '征', 0xffb35a, 50, 'captain'));
-    cap.add(this.add.text(-180, -40, t('hub.captain'), { fontFamily: UI_FONT, fontSize: '22px', color: '#ffd27a' }).setOrigin(0, 0.5));
-    cap.add(this.add.text(-180, 2, t('hub.depart'), { fontFamily: TITLE_FONT, fontSize: '40px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0, 0.5));
-    if (nextUp) cap.add(this.add.text(-180, 46, t(first ? 'hub.firstTrip' : 'hub.nextUp', { map: nextUp.name, lv: nextUp.levels }), { fontFamily: UI_FONT, fontSize: '22px', color: '#e8dcc0' }).setOrigin(0, 0.5));
-    if (fresh || first) cap.add(this.bang(290, -64));
-    cap.setSize(640, 156).setInteractive({ useHandCursor: true });
-    cap.on('pointerdown', () => this.tap(() => this.openExpedition()));
-    this.tweens.add({ targets: cap, scale: { from: 1, to: 1.025 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    root.add(cap);
-
-    // 其他 NPC：兩欄
     const bag = cleanBag(rec);
     const up = bag.bag.filter((g) => isUpgrade(bag, g)).length;
     const pts = skillPoints(lv) - usedPoints(cleanRanks(rec.skills, lv));
     const owned = this.uniqueOwned();
+    const capDesc = nextUp ? t(first ? 'hub.firstTrip' : 'hub.nextUp', { map: nextUp.name, lv: nextUp.levels }) : t('hub.depart');
     const npcs: Npc[] = [
       { id: 'shop', seal: '商', color: 0xffc85a, name: t('hub.npc.shop'), desc: t('hub.npc.shopDesc'), open: () => this.openShop() },
       { id: 'smith', seal: '鐵', color: 0x9ad0ff, name: t('hub.npc.smith'), desc: t('hub.npc.smithDesc'), badge: up ? `▲${up}` : undefined, open: () => this.openBag() },
+      { id: 'captain', seal: '征', color: 0xffb35a, name: t('hub.captain'), desc: capDesc, badge: fresh || first ? '!' : undefined, open: () => this.openExpedition() },
       { id: 'skill', seal: '技', color: 0xc8a0ff, name: t('hub.npc.skill'), desc: t('hub.npc.skillDesc'), badge: pts > 0 ? `+${pts}` : undefined, open: () => this.openSkills() },
       { id: 'weapon', seal: '武', color: 0xffa07a, name: t('hub.npc.weapon'), desc: t('hub.npc.weaponDesc', { weapon: WEAPON_NAME[w] }), open: () => this.swapWeapon() },
       { id: 'market', seal: '拍', color: 0xffe08a, name: t('hub.npc.market'), desc: t('hub.npc.marketDesc'), open: () => this.openMarket() },
@@ -167,17 +189,31 @@ export class HubScene extends Phaser.Scene {
       { id: 'codex', seal: '鑑', color: 0xffb35a, name: t('hub.npc.codex'), desc: t('codex.menu', { n: owned.length, max: UNIQUE_IDS.length }), open: () => this.openCodex() },
       { id: 'memory', seal: '憶', color: 0xd8ccff, name: t('hub.npc.memory'), desc: `${loadMemories().length}/${MEMORIES.length}`, open: () => this.openMemory() },
     ];
-    const top = capY + 78 + 36;
-    // 長螢幕：卡片跟著變高（最多 CH_MAX），不要下面空一大塊
-    const step = Math.min(CH_MAX + 16, Math.floor((GAME_HEIGHT - 130 - top) / Math.ceil(npcs.length / 2)));
-    const ch = Math.min(CH_MAX, step - 14);
-    npcs.forEach((n, i) => root.add(this.npcCard(cx + (i % 2 ? 1 : -1) * (CW / 2 + 8), top + Math.floor(i / 2) * step + ch / 2, n, ch)));
+    // 站位：營火兩側一排（行商、鐵匠），隊長在火前，下面三排；排的間距跟著螢幕高度
+    const { y0, y1 } = this.area;
+    const rows = [y0 - 70, y0 + 60, y0 + 60 + (y1 - y0 - 60) * 0.34, y0 + 60 + (y1 - y0 - 60) * 0.67, y1];
+    const spots: [number, number][] = [[130, rows[0]!], [590, rows[0]!], [360, rows[1]!], [130, rows[2]!], [590, rows[2]!], [120, rows[3]!], [360, rows[3]!], [600, rows[3]!], [120, rows[4]!], [360, rows[4]!], [600, rows[4]!]];
+    this.npcs = npcs;
+    npcs.forEach((n, i) => {
+      [n.x, n.y] = spots[i]!;
+      root.add(this.npcFigure(n));
+    });
+    // 主角：第一次站在隊長和下一排中間；面板關掉重畫時留在原地
+    if (!this.heroAt.y) this.heroAt = { x: GAME_WIDTH / 2, y: Math.round(rows[1]! + (rows[2]! - rows[1]!) * 0.62) };
+    const hk = heroKey(w, (k) => this.textures.exists(k));
+    this.hero = this.add.image(this.heroAt.x, this.heroAt.y, hk).setOrigin(0.5, 0.92);
+    this.hero.setScale(150 / this.hero.height).setDepth(this.heroAt.y);
+    root.add(this.hero);
+    this.talk = null;
+    this.near = null;
+    if (first) root.add(this.add.text(GAME_WIDTH / 2, 200, t('hub.walkHint'), { fontFamily: UI_FONT, fontSize: '21px', color: '#e8dcc0', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setDepth(5000));
 
     // 最下面一排：角色、設定、回標題
     const by = GAME_HEIGHT - 60;
     const small = (x: number, label: string, fn: () => void): void => {
       const b = this.add.text(x, by, label, { fontFamily: UI_FONT, fontSize: '24px', color: '#ffffff', backgroundColor: '#2a2014' }).setOrigin(0.5).setPadding(22, 12, 22, 12).setInteractive({ useHandCursor: true });
       b.on('pointerdown', () => this.tap(fn));
+      b.setDepth(7000);
       root.add(b);
     };
     small(cx - 220, t('hub.roster'), () => this.openRosterPanel());
@@ -188,6 +224,7 @@ export class HubScene extends Phaser.Scene {
       });
     });
     small(cx + 220, t('hub.toTitle'), () => this.go(() => this.scene.start('Title')));
+    root.sort('depth');
   }
 
   /** NPC 的圓章：有立繪（R-031～，`npc_hub_<id>`）就放立繪頭像，沒有就寫一個字 */
@@ -214,19 +251,93 @@ export class HubScene extends Phaser.Scene {
     return b;
   }
 
-  private npcCard(x: number, y: number, n: Npc, h: number): Phaser.GameObjects.Container {
-    const c = this.add.container(x, y);
-    const g = this.add.graphics();
-    g.fillStyle(0x12101a, 0.9).fillRoundedRect(-CW / 2, -h / 2, CW, h, 16);
-    g.lineStyle(2, n.color, 0.55).strokeRoundedRect(-CW / 2, -h / 2, CW, h, 16);
-    c.add(g);
-    const r = Math.min(34, h / 2 - 12);
-    c.add(this.seal(-CW / 2 + r + 14, 0, n.seal, n.color, r, n.id));
-    const tx = -CW / 2 + r * 2 + 28;
-    c.add(this.add.text(tx, -16, n.name, { fontFamily: UI_FONT, fontSize: '27px', fontStyle: '700', color: '#ffffff' }).setOrigin(0, 0.5));
-    c.add(this.add.text(tx, 20, n.desc, { fontFamily: UI_FONT, fontSize: '19px', color: '#b8b0a0', wordWrap: { width: CW / 2 - tx - 12, useAdvancedWrap: true } }).setOrigin(0, 0.5));
-    if (n.badge) c.add(this.add.text(CW / 2 - 14, -h / 2 + 14, n.badge, { fontFamily: UI_FONT, fontSize: '20px', fontStyle: '700', color: '#0a1a0e', backgroundColor: '#8affb0' }).setOrigin(1, 0).setPadding(8, 2, 8, 2));
-    c.setSize(CW, h).setInteractive({ useHandCursor: true });
+  /** 站著的 NPC：腳下影子、立繪圓章（或一個字）、頭上名字牌；點本人＝走過去打開 */
+  private npcFigure(n: Npc): Phaser.GameObjects.Container {
+    const c = this.add.container(n.x!, n.y!).setDepth(n.y!);
+    const sh = this.add.graphics();
+    sh.fillStyle(0x000000, 0.4).fillEllipse(0, 6, 110, 30);
+    c.add(sh);
+    c.add(this.seal(0, -52, n.seal, n.color, 52, n.id));
+    const tag = this.add.text(0, -122, n.name, { fontFamily: UI_FONT, fontSize: '23px', fontStyle: '700', color: '#ffffff', backgroundColor: 'rgba(10,6,8,0.75)' }).setOrigin(0.5).setPadding(10, 3, 10, 3);
+    n.tag = tag;
+    c.add(tag);
+    if (n.badge === '!') c.add(this.bang(0, -170));
+    else if (n.badge) c.add(this.add.text(48, -96, n.badge, { fontFamily: UI_FONT, fontSize: '20px', fontStyle: '700', color: '#0a1a0e', backgroundColor: '#8affb0' }).setOrigin(0.5).setPadding(8, 2, 8, 2));
+    c.setSize(130, 160).setInteractive(new Phaser.Geom.Rectangle(-65, -130, 130, 160), Phaser.Geom.Rectangle.Contains);
+    c.on('pointerdown', () => {
+      if (this.menu || this.busy) return;
+      this.goal = { x: n.x!, y: n.y! + 70, npc: n };
+    });
+    return c;
+  }
+
+  /** 每一幀：走路、找最近的 NPC、更新「對話」鈕 */
+  update(_t: number, dms: number): void {
+    const h = this.hero;
+    if (!h || !h.active || this.menu || this.busy) return;
+    const k = this.keys;
+    const kx = (k.D?.isDown || k.RIGHT?.isDown ? 1 : 0) - (k.A?.isDown || k.LEFT?.isDown ? 1 : 0);
+    const ky = (k.S?.isDown || k.DOWN?.isDown ? 1 : 0) - (k.W?.isDown || k.UP?.isDown ? 1 : 0);
+    let dx = 0;
+    let dy = 0;
+    if (kx || ky) {
+      this.goal = null;
+      [dx, dy] = [kx, ky];
+    } else if (this.goal) {
+      dx = this.goal.x - h.x;
+      dy = this.goal.y - h.y;
+    }
+    const d = Math.hypot(dx, dy);
+    const stepPx = (WALK.speed * Math.min(dms, 50)) / 1000;
+    if (d > 0.5) {
+      const m = this.goal && !(kx || ky) ? Math.min(stepPx, d) : stepPx;
+      h.x = Phaser.Math.Clamp(h.x + (dx / d) * m, this.area.x0, this.area.x1);
+      h.y = Phaser.Math.Clamp(h.y + (dy / d) * m, this.area.y0 - 40, this.area.y1 + 70);
+      if (Math.abs(dx) > 2) h.setFlipX(dx > 0);
+      h.setDepth(h.y);
+      this.board?.sort('depth'); // 走到 NPC 後面就被擋住（容器裡照 depth 排）
+      h.setAngle(Math.sin(this.time.now / 70) * 4);
+    } else h.setAngle(0);
+    this.heroAt = { x: h.x, y: h.y };
+    // 走到點過的 NPC 旁邊：直接打開
+    if (this.goal?.npc && Math.hypot(this.goal.x - h.x, this.goal.y - h.y) < 6) {
+      const n = this.goal.npc;
+      this.goal = null;
+      h.setAngle(0);
+      this.tap(n.open);
+      return;
+    }
+    if (this.goal && !this.goal.npc && d <= 0.5) this.goal = null;
+    // 最近的 NPC（在 talkR 內）：名字牌亮起來、下面出現「對話」鈕
+    let best: Npc | null = null;
+    let bd: number = WALK.talkR;
+    for (const n of this.npcs) {
+      const dd = Math.hypot(n.x! - h.x, n.y! + 50 - h.y);
+      if (dd < bd) [best, bd] = [n, dd];
+    }
+    if (best !== this.near) {
+      this.near?.tag?.setColor('#ffffff').setScale(1);
+      this.near = best;
+      this.talk?.destroy();
+      this.talk = null;
+      if (best) {
+        best.tag?.setColor('#ffd27a').setScale(1.12);
+        this.talk = this.talkButton(best);
+        this.board?.add(this.talk);
+      }
+    }
+    if (this.near && ((k.SPACE && Phaser.Input.Keyboard.JustDown(k.SPACE)) || (k.ENTER && Phaser.Input.Keyboard.JustDown(k.ENTER)))) this.tap(this.near.open);
+  }
+
+  /** 下面的「對話」鈕：誰、做什麼 */
+  private talkButton(n: Npc): Phaser.GameObjects.Container {
+    const c = this.add.container(GAME_WIDTH / 2, GAME_HEIGHT - 168).setDepth(6000);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x2a1606, 0.95).fillRoundedRect(-300, -46, 600, 92, 20).lineStyle(3, 0xffd27a, 1).strokeRoundedRect(-300, -46, 600, 92, 20);
+    c.add(bg);
+    c.add(this.add.text(-270, -14, `▶ ${t('hub.talk', { name: n.name })}`, { fontFamily: UI_FONT, fontSize: '28px', fontStyle: '700', color: '#ffffff' }).setOrigin(0, 0.5));
+    c.add(this.add.text(-270, 22, n.desc, { fontFamily: UI_FONT, fontSize: '20px', color: '#e8dcc0' }).setOrigin(0, 0.5));
+    c.setSize(600, 92).setInteractive({ useHandCursor: true });
     c.on('pointerdown', () => this.tap(n.open));
     return c;
   }

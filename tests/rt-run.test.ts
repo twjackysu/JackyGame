@@ -99,3 +99,18 @@ describe('遠征（本局等級）', () => {
     expect(a.tick).toBeLessThanOrEqual((300 + 120 + 1) * TICKS_PER_SEC);
   });
 });
+
+describe('遠征的牌不出用不到的', () => {
+  it('一招都還沒學：不出只強化某一招的效果（震盾、廣域、回響…）', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = createBattle({ stageId: 'mistwood', seed, run: true, level: 3 });
+      for (const id of s.bless!.offer!) {
+        if (id.startsWith('learn:')) continue;
+        const d = effectDef(id)!;
+        expect(d.mods, id).toBeUndefined();
+        expect(d.onGuard, id).toBeUndefined();
+        expect(d.onSkillHit, id).toBeUndefined();
+      }
+    }
+  });
+});

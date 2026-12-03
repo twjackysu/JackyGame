@@ -100,6 +100,8 @@ export const zhTW = {
   'finale.unique': '橘色的獨特效果裝備（MENU →「效果圖鑑」看哪裡掉）',
   'bless.listClose': '點任何地方關閉',
   'hub.title': '燼火營地',
+  'hub.talk': '和{name}說話',
+  'hub.walkHint': '點地面走過去・靠近人就能說話',
   'hub.status': 'Lv {lv}・{weapon}',
   'hub.wallet': '金幣 {coin}・粉塵 {dust}・結晶 {crystal}',
   'hub.captain': '遠征隊長',

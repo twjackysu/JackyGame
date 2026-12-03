@@ -1,4 +1,5 @@
 // 據點與選關截圖（第四期 R1）。要先 `npx vite --port 5173`。
+// 據點是走得動的營地（D-422）：點 NPC 的名字牌＝走過去打開，所以點完要等主角走到。
 // 用法：node scripts/shot-hub.mjs 名稱 [W H] → screenshots/名稱-*.png
 // MODE=new（預設）：新存檔 → 標題「出發」→ 序章略過 → 選長劍 → 據點 → 遠征隊長 → 霧語森林
 // MODE=old：舊存檔（霧語森林打倒過狼王、Lv5、有行囊）→ 據點 → 遠征隊長
@@ -53,11 +54,13 @@ if (MODE !== 'old') {
   console.log('選長劍', await clk('Hub', '選長劍'));
 }
 await shot('1-hub');
-console.log('隊長', await clk('Hub', '出發冒險'));
+console.log('隊長', await clk('Hub', '遠征隊長'));
+await pg.waitForTimeout(2500);
 await shot('2-expedition');
 if (MODE === 'old') {
   console.log('返回', await clk('Hub', '返回'));
   console.log('鐵匠', await clk('Hub', '鐵匠'));
+  await pg.waitForTimeout(2500);
   await shot('3-smith');
 } else {
   console.log('霧語森林', await clk('Hub', '霧語森林'));
@@ -95,7 +98,8 @@ if (MODE === 'old') {
     console.log('回據點', await clk('RtBattle', '回據點'));
     await pg.waitForFunction(() => __game.scene.getScene('Hub')?.sys?.isActive(), null, { timeout: 20000 });
     await shot('5-hub-after');
-    console.log('隊長', await clk('Hub', '出發冒險'));
+    console.log('隊長', await clk('Hub', '遠征隊長'));
+    await pg.waitForTimeout(2500);
     await shot('6-expedition-after');
   }
 }

@@ -846,7 +846,16 @@ function rollRunOffer(s: BattleState, avoid: readonly string[] = []): string[] {
     while (n <= RUN_RULES.upMax && b.taken.includes(upCardId(id, n))) n++;
     if (n <= RUN_RULES.upMax) ups.push(upCardId(id, n));
   }
-  const fixed = EFFECT_IDS.filter((id) => !b.taken.includes(id) && !b.perm?.includes(id) && (!effectDef(id)!.weapons || effectDef(id)!.weapons!.includes(w.id)));
+  // 不出用不到的：只強化某一招的效果，那一招要學會了（「所有技能」的要至少學會一招）
+  const usable = (d: EffectDef): boolean => {
+    const keys = Object.keys(d.mods ?? {});
+    if (keys.length && !keys.some((k) => owned.includes(k))) return false;
+    if (keys.length === 1 && !owned.includes(keys[0]!)) return false;
+    if (d.onSkillHit && !(d.onSkillHit.skill ? owned.includes(d.onSkillHit.skill) : owned.length)) return false;
+    if (d.onGuard && !owned.includes('parry')) return false;
+    return true;
+  };
+  const fixed = EFFECT_IDS.filter((id) => !b.taken.includes(id) && !b.perm?.includes(id) && (!effectDef(id)!.weapons || effectDef(id)!.weapons!.includes(w.id)) && usable(effectDef(id, w.id)!));
   const tries: string[] = [];
   for (const skill of owned) {
     if (b.taken.some((id) => id.startsWith(`try:${skill}:`))) continue;
