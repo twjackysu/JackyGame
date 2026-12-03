@@ -39,10 +39,15 @@ describe('遠征（本局等級）', () => {
 
   it('怪從四周冒出來、衝著主角；升級出三選一，第一手至少兩張「學會」', () => {
     const s = mk();
-    for (let i = 0; i < 20 * TICKS_PER_SEC; i++) step(s);
-    const foes = s.units.filter((u) => u.side === 'enemy' && !u.dead);
-    expect(foes.length).toBeGreaterThan(2);
-    expect(foes.every((u) => u.mode === 'combat' && u.groupId === SURV_GROUP)).toBe(true);
+    const seen = new Set<number>();
+    for (let i = 0; i < 40 * TICKS_PER_SEC; i++) {
+      step(s);
+      for (const u of s.units) if (u.side === 'enemy' && !u.dead) {
+        seen.add(u.id);
+        expect(u.mode === 'combat' && u.groupId === SURV_GROUP).toBe(true);
+      }
+    }
+    expect(seen.size).toBeGreaterThan(4);
     const s2 = mk(5);
     step(s2, [{ type: 'bless', pick: 0 }]);
     s2.run!.xp = runXpToNext(1) - 1;
@@ -129,5 +134,22 @@ describe('遠征紀錄（畫面層的紀錄）', () => {
     expect(c.best).toBe(true);
     expect(c.rec.runRec?.mistwood?.lv).toBe(20);
     expect(recordRun(c.rec, 'thornvale', { sec: 1, lv: 2, clear: false }).rec.runRec?.mistwood?.best).toBe(350);
+  });
+});
+
+describe('四張圖都能遠征', () => {
+  it('怪表裡的怪都存在、Boss 索引指到 Boss、伺服器認得', async () => {
+    const { WORLD_MAPS } = await import('../src/game/worldMaps');
+    const { ENEMIES } = await import('../src/core/battle/rt/data');
+    for (const m of WORLD_MAPS) {
+      const st = m.make();
+      const r = st.survivor!;
+      expect(r, m.id).toBeTruthy();
+      expect(ENEMIES[st.enemies[r.bossIdx]!.enemyId]!.boss, m.id).toBeTruthy();
+      for (const id of [...r.roster.flat(), r.eliteId]) {
+        expect(ENEMIES[id], `${m.id} ${id}`).toBeTruthy();
+        expect(validKill({ night: false, fury: false, affix: false, firstKill: false, stageId: m.id, defId: id, groupId: SURV_GROUP }), `${m.id} ${id}`).toBe(true);
+      }
+    }
   });
 });

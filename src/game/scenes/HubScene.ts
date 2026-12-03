@@ -495,7 +495,7 @@ export class HubScene extends Phaser.Scene {
     box.add(this.add.text(W / 2 - 24, -h / 2 + 30, c.levels, { fontFamily: UI_FONT, fontSize: '24px', fontStyle: '700', color: c.under ? '#ff9a7a' : '#ffd27a' }).setOrigin(1, 0.5));
     // 遠征（R2 小樣本，D-421）：有 survivor 的圖點卡片＝遠征，右下角留「自由探索」
     const run = c.open && !!worldMap(c.id)?.make().survivor;
-    const lines = [run ? t('hub.card.run') : t('hub.card.boss', { boss: c.boss, time: c.time })];
+    const lines = [run ? t('hub.card.run', { boss: c.boss }) : t('hub.card.boss', { boss: c.boss, time: c.time })];
     if (!c.open) lines.push(t('hub.card.lock', { lock: c.lock }));
     else if (c.best) lines.push(t('hub.card.best', { best: c.best }));
     else lines.push(t('hub.card.none'));

@@ -124,6 +124,8 @@ export function makeThornvaleStage(): StageDefinition {
     arena: { w: u(W), h: u(H), solid: { cell: u(1), rows: [...THORNVALE_ROWS] } },
     riot: { everyTicks: [sec(300), sec(480)], count: [4, 6], enemyId: 'thorn_wolf', eliteId: 'alpha_wolf', eliteChance: 25, hpPct: 30, lootPct: 100 },
     eliteAffixes: { chancePct: 60 },
+    // 遠征（R2，D-421）：BattleSetup.run 才開；5 分鐘叫出 Boss、2 分鐘內沒打倒就逃走
+    survivor: { waveTicks: sec(3), waveCount: [1, 1], maxAlive: 22, ringUnits: 9, roster: [['thorn_wolf'], ['thorn_wolf', 'thorn_wolf', 'thorn_shooter'], ['thorn_wolf', 'thorn_wolf', 'thorn_shooter'], ['thorn_wolf', 'thorn_wolf', 'thorn_shooter']], eliteTicks: sec(45), eliteId: 'alpha_wolf', hpPctPerMin: 20, bossAtTicks: sec(300), bossLimitTicks: sec(120), bossIdx: 0, dropEvery: 4 },
     hiddenElite: { streak: 12, enemyId: 'alpha_wolf', hpPct: 200, atkPct: 70, lootPct: 200 },
     chests: [
       { id: 'tv_camp_nook', x: c(19), y: c(75), loot: { dust: 8, gold: 60 } },

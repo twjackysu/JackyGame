@@ -2127,7 +2127,7 @@ export class RtBattleScene extends Phaser.Scene {
       const back = back0 && this.s.night ? nightIntro(back0, STAGES[this.stageId]!.name) : back0;
       // 選過「助」、這次會來道謝的人（以前只能剛好走過去才發現）→ 開場大字多一行提醒
       const wait = this.encThanks.length ? '\n✦ 你幫過的人在老地方等你' : '';
-      const intro0 = this.runMode ? tr('run.intro') : (back ?? st0.intro ?? '怪物會重生・5 分鐘能打倒幾隻？\n打不過就退回營火（怪不追進來）') + wait;
+      const intro0 = this.runMode ? tr('run.intro', { bw: worldMap(this.stageId)?.bw ?? 'Boss' }) : (back ?? st0.intro ?? '怪物會重生・5 分鐘能打倒幾隻？\n打不過就退回營火（怪不追進來）') + wait;
       // D-230：從上次休息的營火出發時說一聲（不然以為存檔跑掉了）；已經三行以上就不加
       const intro = this.resumed && intro0.split('\n').length < 3 ? `${intro0}\n（從上次休息的營火出發）` : intro0;
       const nl = intro.split('\n').length; // 三行以上往上挪、四行字小一號（不壓到下方 MP 鍵）
@@ -5956,8 +5956,8 @@ export class RtBattleScene extends Phaser.Scene {
     const mmss = (n: number): string => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
     const st = STAGES[this.stageId]!.survivor!;
     const txt = run.bossUntil !== undefined
-      ? tr('run.hudBoss', { lv: run.level, left: mmss(Math.max(0, Math.ceil((run.bossUntil - this.s.tick) / TICKS_PER_SEC))) })
-      : tr('run.hud', { lv: run.level, time: mmss(sec), boss: mmss(Math.max(0, Math.ceil((st.bossAtTicks - this.s.tick) / TICKS_PER_SEC))) });
+      ? tr('run.hudBoss', { bw: worldMap(this.stageId)?.bw ?? 'Boss', lv: run.level, left: mmss(Math.max(0, Math.ceil((run.bossUntil - this.s.tick) / TICKS_PER_SEC))) })
+      : tr('run.hud', { bw: worldMap(this.stageId)?.bw ?? 'Boss', lv: run.level, time: mmss(sec), boss: mmss(Math.max(0, Math.ceil((st.bossAtTicks - this.s.tick) / TICKS_PER_SEC))) });
     this.runHud ??= this.add.text(GAME_WIDTH / 2, 240, '', { fontFamily: UI_FONT, fontSize: '24px', fontStyle: '700', color: '#ffe0a0', stroke: '#000', strokeThickness: 5, align: 'center' }).setOrigin(0.5, 0).setDepth(60).setScrollFactor(0);
     if (this.runHud.text !== txt) this.runHud.setText(txt);
     this.runHud.setColor(run.bossUntil !== undefined ? '#ff9a7a' : '#ffe0a0');
@@ -5977,7 +5977,7 @@ export class RtBattleScene extends Phaser.Scene {
     this.add.rectangle(GAME_WIDTH / 2, 600, 600, 460, 0x120c06, 0.94).setStrokeStyle(3, win ? 0xffd27a : 0x8a5050, 0.9).setDepth(78).setScrollFactor(0);
     if (win) SFX.confirm();
     const sec = Math.floor(s.tick / TICKS_PER_SEC);
-    const head = win ? tr('run.clear') : run.result === 'escaped' ? tr('run.escaped') : tr('run.down');
+    const head = win ? tr('run.clear') : run.result === 'escaped' ? tr('run.escaped', { bw: worldMap(this.stageId)?.bw ?? 'Boss' }) : tr('run.down');
     bigText(this, GAME_WIDTH / 2, 430, head, win ? '#ffd27a' : '#ff8a8a', 60, -1);
     const lines = tr('run.result', { time: `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, lv: run.level, kills: r.kills, coin: s.loot?.gold ?? 0, dust: s.loot?.dust ?? 0, crystal: s.loot?.crystal ?? 0, gear: s.gearGot?.length ?? 0 });
     if (rr.best || rr.lvBest) bigText(this, GAME_WIDTH / 2, 488, tr(rr.best ? 'run.newBest' : 'run.newLv'), '#7dffb0', 30, -1);

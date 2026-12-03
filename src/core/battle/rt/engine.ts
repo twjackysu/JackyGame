@@ -891,6 +891,10 @@ function rollRunOffer(s: BattleState, avoid: readonly string[] = []): string[] {
 /** 遠征的怪：醒著、衝著主角來；一般怪隨分鐘變強 */
 function runSpawn(s: BattleState, defId: string, x: number, y: number, tier: 'normal' | 'elite', hpPct: number): Unit {
   const m = makeEnemy(s, ENEMIES[defId]!, x, y);
+  // 和這張圖平常同一種怪的強度一樣（重生點的 hpPct／atkPct；深夜的不算），再加上隨時間變強的部分
+  const g = STAGES[s.stageId]!.spawnGroups?.find((q) => q.enemyId === defId && !q.nightOnly && q.tier !== 'elite');
+  hpPct += g?.hpPct ?? 0;
+  if (g?.atkPct) m.atk = Math.round((m.atk * (100 + g.atkPct)) / 100);
   if (hpPct) m.hp = m.maxHp = Math.round((m.maxHp * (100 + hpPct)) / 100);
   clampArena(s, m);
   m.tier = tier;
@@ -952,7 +956,7 @@ function processRun(s: BattleState): void {
     if (at) runSpawn(s, r.eliteId, at.x, at.y, 'elite', hpPct);
   }
   if (s.tick < run.nextWave) return;
-  run.nextWave = s.tick + r.waveTicks;
+  run.nextWave = s.tick + (s.tick < sec(30) ? r.waveTicks * 2 : r.waveTicks); // 開頭 30 秒緩衝（design/28 §1）
   // Boss 戰中小怪少一點（Boss 是主角）
   const want = Math.min(r.waveCount[0] + r.waveCount[1] * minute, run.bossId !== undefined ? 3 : 99);
   const n = Math.min(want, r.maxAlive - alive);

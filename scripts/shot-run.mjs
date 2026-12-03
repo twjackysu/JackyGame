@@ -1,6 +1,6 @@
 // 遠征（R2 本局等級）截圖。要先 `npx vite --port 5173`。
 // 用法：node scripts/shot-run.mjs 名稱 [W H] → screenshots/名稱-*.png
-// 舊存檔（霧語森林 Lv5）→ 遠征：出發三選一 → Bot 打 40 秒 → 跳到 Boss 登場 → 結算
+// MAP=thornvale 等換地圖。舊存檔（霧語森林 Lv5）→ 遠征：出發三選一 → Bot 打 40 秒 → 跳到 Boss 登場 → 結算
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 mkdirSync('screenshots', { recursive: true });
@@ -21,7 +21,8 @@ await pg.reload();
 await pg.waitForFunction(() => window.__game?.scene?.getScene('Title')?.sys?.isActive(), null, { timeout: 60000 });
 const shot = async (n) => { await pg.waitForTimeout(700); await pg.screenshot({ path: `screenshots/${name}-${n}.png` }); };
 const BOT = process.env.BOT ?? 'normal';
-await pg.evaluate((bot) => __game.scene.start('RtBattle', { stage: 'mistwood', run: true, bot, seed: 3 }), BOT === 'none' ? '' : BOT);
+const MAP = process.env.MAP ?? 'mistwood';
+await pg.evaluate(([bot, map]) => __game.scene.start('RtBattle', { stage: map, run: true, bot, seed: 3 }), [BOT === 'none' ? '' : BOT, MAP]);
 await pg.waitForFunction(() => __game.scene.getScene('RtBattle')?.s?.run, null, { timeout: 30000 });
 await pg.waitForTimeout(1500);
 await shot('1-start');

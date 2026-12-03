@@ -153,6 +153,8 @@ export function makeStarfallStage(): StageDefinition {
     arena: { w: u(W), h: u(H), solid: { cell: u(1), rows: [...STARFALL_ROWS] } },
     riot: { everyTicks: [sec(300), sec(480)], count: [4, 6], enemyId: 'star_wolf', eliteId: 'astral_alpha', eliteChance: 20, hpPct: 30, lootPct: 100 },
     eliteAffixes: { chancePct: 70 },
+    // 遠征（R2，D-421）：BattleSetup.run 才開；5 分鐘叫出 Boss、2 分鐘內沒打倒就逃走
+    survivor: { waveTicks: sec(3), waveCount: [1, 1], maxAlive: 22, ringUnits: 9, roster: [['star_wolf', 'star_shroom'], ['star_wolf', 'star_wolf', 'star_shroom'], ['star_wolf', 'star_shroom', 'crystal_golem'], ['star_wolf', 'crystal_golem', 'astral_alpha']], eliteTicks: sec(45), eliteId: 'comet_stalker', hpPctPerMin: 30, bossAtTicks: sec(300), bossLimitTicks: sec(120), bossIdx: 0, dropEvery: 4 },
     hiddenElite: { streak: 12, enemyId: 'astral_alpha', hpPct: 150, atkPct: 60, lootPct: 200 },
     chests: [
       { id: 'sf_camp_nook', x: c(20), y: c(82), loot: { dust: 12, gold: 100 } },

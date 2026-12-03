@@ -140,6 +140,8 @@ export function makeEmberriftStage(): StageDefinition {
     arena: { w: u(W), h: u(H), solid: { cell: u(1), rows: [...EMBERRIFT_ROWS] } },
     riot: { everyTicks: [sec(300), sec(480)], count: [4, 6], enemyId: 'ember_wolf', eliteId: 'obsidian_alpha', eliteChance: 20, hpPct: 30, lootPct: 100 },
     eliteAffixes: { chancePct: 60 },
+    // 遠征（R2，D-421）：BattleSetup.run 才開；5 分鐘叫出 Boss、2 分鐘內沒打倒就逃走
+    survivor: { waveTicks: sec(3), waveCount: [1, 1], maxAlive: 22, ringUnits: 9, roster: [['ember_wolf', 'ember_shroom'], ['ember_wolf', 'ember_wolf', 'ember_shroom'], ['ember_wolf', 'ember_shroom', 'slag_slime'], ['ember_wolf', 'slag_slime', 'obsidian_alpha']], eliteTicks: sec(45), eliteId: 'magma_stalker', hpPctPerMin: 30, bossAtTicks: sec(300), bossLimitTicks: sec(120), bossIdx: 0, dropEvery: 4 },
     hiddenElite: { streak: 12, enemyId: 'obsidian_alpha', hpPct: 150, atkPct: 60, lootPct: 200 },
     chests: [
       { id: 'er_camp_nook', x: c(20), y: c(78), loot: { dust: 10, gold: 80 } },
