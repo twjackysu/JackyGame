@@ -5,11 +5,8 @@ import { openRoster } from '../ui/rosterPanel';
 import { loadRoster } from '../../client/roster';
 import { forgetRank } from '../rankCache';
 import { SFX } from '../../audio/sfx';
-import { bossKillsOf, mapOpen } from '../rtRecord';
-import { chapterSeen } from '../chapters';
-import { prevMap, WORLD_MAPS, FINALE_MAP } from '../worldMaps';
-import { loadWeapon, nextWeapon, saveWeapon, WEAPON_NAME } from '../weapon';
-import { weaponChosen } from '../ui/weaponPick';
+import { bossKillsOf } from '../rtRecord';
+import { FINALE_MAP } from '../worldMaps';
 import { prologueSeen } from '../finaleStats';
 import { playMusic } from '../../audio/music';
 import { finaleSeen, loadFinaleStats, playFinale } from '../ui/finale';
@@ -299,33 +296,9 @@ export class TitleScene extends Phaser.Scene {
       this.tweens.add({ targets: this.prompt, alpha: 0, duration: 200 });
     }
     const cx = GAME_WIDTH / 2;
-    const items: [string, () => void][] = [];
-    const fresh = new Set<number>(); // 第一次看到開放的地圖按鈕（第 27 輪）：金色脈動＋「NEW」
-
-    // 大地圖（D-097／D-114／D-124）：第一張一開始就開；之後每張要先打倒前一張的 Boss 一次。等級、行囊、技能點共用
-    const locked = new Map<number, string>(); // 第 66 輪：未開放的按鈕點了，條件直接寫在按鈕上
-    const last = lastMap();
-    let lastIdx = 0; // 第 63 輪：上次玩的地圖亮金框＋▶（沒紀錄就是第一顆）
-    let lockedSeen = false;
-    WORLD_MAPS.forEach((m, i) => {
-      if (mapOpen(m.id) && m.id === last) lastIdx = items.length;
-      // 第 66 輪：走光門進去玩過的地圖不算新的（以前通關回標題，荊棘谷、燼紅裂谷都還掛著 NEW）
-      if (mapOpen(m.id) && i > 0 && !seenMap(m.id) && !chapterSeen(m.id) && !bossKillsOf(m.id)) fresh.add(items.length);
-      if (mapOpen(m.id)) items.push([`${i ? '前往' : '進入'}${m.name}`, () => this.go(() => this.scene.start('RtBattle', { stage: m.id, bot: '' }))]);
-      else {
-        // 第 101 輪（D-249）：只寫「下一張」要開放的地圖名；更後面的寫「？？？」、通關後的地圖寫「？？？（通關後開放）」
-        // （以前新存檔標題就列出燼紅裂谷、星隕高原，點了還寫「在燼紅裂谷打倒燼心岩王後開放」——跟 D-246 不一致）
-        const shown = !m.postGame && !lockedSeen;
-        lockedSeen = true;
-        const key = shown ? m.id : `?${m.postGame ? 'post' : ''}`;
-        locked.set(items.length, key);
-        items.push([shown ? `${m.name}（未開放）` : m.postGame ? '？？？（通關後開放）' : '？？？（未開放）', () => this.lockedHint(key)]);
-      }
-    });
-    // 競技場（V5 非同步 PvP 天梯，第 144 輪）：選過武器（玩過序章）才出現；對手是模擬冒險者，勝負由伺服器重跑判定
-    if (weaponChosen() || prologueSeen()) items.push(['⚔ 競技場', () => this.go(() => this.scene.start('Pvp'))]);
-    // 通關後（D-133）：可以重看通關演出
-    // 舊存檔已經打倒過最後一張圖的 Boss（通關演出做出來之前）也看得到
+    // 第四期 R1：地圖、競技場、武器都搬到據點（HubScene）；標題只留「出發」、回顧結局、設定、角色
+    const items: [string, () => void][] = [[t('title.depart'), () => this.go(() => this.scene.start('Hub'))]];
+    // 通關後（D-133）：可以重看通關演出；舊存檔已經打倒過最後一張圖的 Boss（通關演出做出來之前）也看得到
     const cleared = finaleSeen() || bossKillsOf(FINALE_MAP) > 0;
     if (cleared) items.push([finaleSeen() ? '✦ 回顧結局' : '✦ 觀看結局', () => {
       if (this.busy) return;
@@ -344,60 +317,22 @@ export class TitleScene extends Phaser.Scene {
     }]);
     const menu = (this.menu = this.add.container(0, 0));
     items.forEach(([label, fn], i) => {
-      const y = 1180 + TALL - (items.length - 1 - i) * 100 - (items.length > 4 ? 0 : 40);
+      const y = 1180 + TALL - (items.length - 1 - i) * 100 - 40;
       const c = this.add.container(cx, y);
       const g = this.add.graphics();
       g.fillStyle(0x0a0d1a, 0.85).fillRoundedRect(-200, -42, 400, 84, 20);
-      g.lineStyle(i === lastIdx ? 3 : 2, 0xffd27a, i === lastIdx ? 1 : 0.5).strokeRoundedRect(-200, -42, 400, 84, 20);
-      const tx = this.add.text(0, 0, label, { fontFamily: UI_FONT, fontSize: '34px', color: locked.has(i) ? '#7a7f90' : '#ffffff' }).setOrigin(0.5).setLetterSpacing(6);
-      c.add([g, tx]);
-      if (i === lastIdx && lastIdx > 0) c.add(this.add.text(-172, 0, '▶', { fontFamily: UI_FONT, fontSize: '26px', color: '#ffd27a' }).setOrigin(0.5));
+      g.lineStyle(i === 0 ? 3 : 2, 0xffd27a, i === 0 ? 1 : 0.5).strokeRoundedRect(-200, -42, 400, 84, 20);
+      c.add([g, this.add.text(0, 0, label, { fontFamily: UI_FONT, fontSize: '34px', color: '#ffffff' }).setOrigin(0.5).setLetterSpacing(6)]);
       c.setSize(400, 84).setInteractive({ useHandCursor: true }).setAlpha(0);
       this.tweens.add({ targets: c, alpha: 1, y: y - 10, delay: 100 + i * 80, duration: 300, ease: 'Cubic.Out' });
       c.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
         ev.stopPropagation();
         SFX.confirm();
-        const lid = locked.get(i);
-        if (lid) this.lockedHint(lid, c, tx, label);
-        else fn();
+        fn();
       });
       menu.add(c);
-      if (fresh.has(i)) this.unlockPulse(c, 100 + i * 80 + 320);
     });
-    // 武器（D-147／152）：「設定」右邊的小按鈕，長劍 → 長弓 → 法杖（下次進地圖生效）
-    // 第 102 輪（D-250）：還沒選過武器的新存檔不顯示——序章後有正式的選武器畫面，標題先擺一顆「長劍 ⇄」反而讓人以為已經選好了
-    // （看過序章卻沒選過武器的舊存檔不會再跳選武器畫面，照舊顯示）
-    if (weaponChosen() || prologueSeen()) {
-      const y = 1180 + TALL - (items.length > 4 ? 0 : 40) - 10;
-      const w = this.add.container(cx + 282, y);
-      const g = this.add.graphics();
-      const tx = this.add.text(0, 0, '', { fontFamily: UI_FONT, fontSize: '22px', color: '#ffffff', align: 'center', lineSpacing: 2 }).setOrigin(0.5);
-      const paint = () => {
-        const cw = loadWeapon();
-        const look = cw === 'bow' ? [0x12200e, 0xc8f0a0, '#c8f0a0'] as const : cw === 'staff' ? [0x180e24, 0xdcc0ff, '#dcc0ff'] as const : [0x0a0d1a, 0xffd27a, '#ffe0a0'] as const;
-        g.clear().fillStyle(look[0], 0.85).fillRoundedRect(-62, -42, 124, 84, 18);
-        g.lineStyle(2, look[1], 0.7).strokeRoundedRect(-62, -42, 124, 84, 18);
-        tx.setText(`武器\n${WEAPON_NAME[cw]} ⇄`).setColor(look[2]);
-      };
-      paint();
-      w.add([g, tx]).setSize(124, 84).setInteractive({ useHandCursor: true }).setAlpha(0);
-      this.tweens.add({ targets: w, alpha: 1, delay: 100 + items.length * 80, duration: 300 });
-      w.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
-        ev.stopPropagation();
-        if (this.busy) return;
-        SFX.confirm();
-        saveWeapon(nextWeapon(loadWeapon()));
-        paint();
-        this.tweens.add({ targets: w, scale: { from: 1.12, to: 1 }, duration: 220, ease: 'Back.easeOut' });
-        const msg = this.add.text(cx, y - (items.length - 1) * 100 - 80, ({ sword: '長劍：近身連斬、旋風斬清群、鐵壁斬護身', bow: '長弓：普攻 5 格遠距、縛足箭拖住敵人', staff: '法杖：冰凍控場、落雷、蓄力隕星' } as const)[loadWeapon()], { fontFamily: UI_FONT, fontSize: '24px', color: '#ffffff', stroke: '#000', strokeThickness: 5 }).setOrigin(0.5).setDepth(60);
-        this.tweens.add({ targets: msg, y: msg.y - 30, alpha: 0, delay: 1200, duration: 600, onComplete: () => msg.destroy() });
-      });
-      menu.add(w);
-      this.rosterButton(menu, cx - 282, y, items.length);
-    }
-    WORLD_MAPS.forEach((m) => {
-      if (mapOpen(m.id)) markMapSeen(m.id);
-    });
+    if (prologueSeen()) this.rosterButton(menu, cx + 282, 1180 + TALL - 40 - 10, items.length);
   }
 
   /** 角色（F1 多角色，D-302）：「設定」左邊的小按鈕，寫目前角色的名字；換了角色整個標題重開（記憶體裡的進度是舊角色的） */
@@ -427,54 +362,6 @@ export class TitleScene extends Phaser.Scene {
       });
     });
     menu.add(b);
-  }
-
-  /** 新開放的地圖按鈕：金色光框脈動三下、右上角「NEW」、一圈金色火星 */
-  private unlockPulse(c: Phaser.GameObjects.Container, delay: number): void {
-    const glow = this.add.graphics();
-    glow.lineStyle(6, 0xffd27a, 1).strokeRoundedRect(-206, -48, 412, 96, 24);
-    glow.setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
-    const tag = this.add.text(176, -42, 'NEW', { fontFamily: UI_FONT, fontSize: '22px', color: '#1a1206', backgroundColor: '#ffd27a' }).setPadding(10, 2, 10, 2).setOrigin(0.5).setAngle(8).setScale(0);
-    c.add([glow, tag]);
-    this.tweens.add({ targets: glow, alpha: { from: 0, to: 1 }, scaleX: { from: 1, to: 1.06 }, scaleY: { from: 1, to: 1.12 }, yoyo: true, repeat: 2, delay, duration: 360, ease: 'Sine.easeInOut' });
-    this.tweens.add({ targets: tag, scale: 1, delay: delay + 200, duration: 320, ease: 'Back.easeOut' });
-    this.time.delayedCall(delay, () => {
-      if (!c.active) return;
-      SFX.confirm();
-      for (let k = 0; k < 18; k++) {
-        const a = (k / 18) * Math.PI * 2;
-        const dot = this.add.circle(c.x + Math.cos(a) * 190, c.y - 10 + Math.sin(a) * 40, 4, 0xffe0a0).setBlendMode(Phaser.BlendModes.ADD).setDepth(50);
-        this.tweens.add({ targets: dot, x: dot.x + Math.cos(a) * 60, y: dot.y + Math.sin(a) * 40 - 20, alpha: 0, scale: 0.3, duration: 700, ease: 'Cubic.easeOut', onComplete: () => dot.destroy() });
-      }
-    });
-  }
-
-  /** 荊棘谷未開放時點一下：提示開放條件 */
-  /**
-   * 點了未開放的地圖（第 66 輪）：條件直接換在那顆按鈕上、輕輕左右晃一下，1.8 秒後換回原名。
-   * 以前固定在 y 860 跳一行小字，長螢幕時離按鈕很遠、壓在主角立繪上。
-   */
-  private lockedHint(id: string, c?: Phaser.GameObjects.Container, tx?: Phaser.GameObjects.Text, label?: string): void {
-    const pv = id.startsWith('?') ? undefined : prevMap(id);
-    const msg = id === '?post' ? '通關之後開放' : id === '?' ? '先開放前一張地圖' : pv ? `在${pv.name}打倒${pv.boss}後開放` : '尚未開放';
-    if (!c || !tx || label === undefined) {
-      const t = this.add.text(GAME_WIDTH / 2, 860, msg, { fontFamily: UI_FONT, fontSize: '28px', color: '#ffd27a', backgroundColor: 'rgba(0,0,0,0.6)' }).setPadding(16, 8, 16, 8).setOrigin(0.5).setDepth(100);
-      this.tweens.add({ targets: t, alpha: 0, delay: 1600, duration: 400, onComplete: () => t.destroy() });
-      return;
-    }
-    const run = ((c.getData('lockRun') as number | undefined) ?? 0) + 1;
-    c.setData('lockRun', run);
-    tx.setText(msg).setFontSize(msg.length > 14 ? 23 : 26).setLetterSpacing(1).setColor('#ffd27a');
-    const x0 = (c.getData('x0') as number | undefined) ?? c.x;
-    c.setData('x0', x0);
-    if (!c.getData('shaking')) {
-      c.setData('shaking', true);
-      this.tweens.add({ targets: c, x: x0 + 8, duration: 50, yoyo: true, repeat: 2, ease: 'Sine.easeInOut', onComplete: () => { c.x = x0; c.setData('shaking', false); } });
-    }
-    this.time.delayedCall(1800, () => {
-      if (c.getData('lockRun') !== run || !tx.active) return;
-      tx.setText(label).setFontSize(34).setLetterSpacing(6).setColor('#7a7f90');
-    });
   }
 
   private go(fn: () => void): void {
@@ -573,26 +460,3 @@ export class TitleScene extends Phaser.Scene {
   }
 }
 
-/** 上次玩的大地圖（第 63 輪）；沒紀錄或讀不到回 null */
-function lastMap(): string | null {
-  try {
-    return localStorage.getItem('jg_last_map');
-  } catch {
-    return null;
-  }
-}
-/** 新開放地圖按鈕看過了沒（每台裝置一次；localStorage 不能用時當作看過，不重複演出） */
-function seenMap(id: string): boolean {
-  try {
-    return localStorage.getItem(`jg_map_seen_${id}`) === '1';
-  } catch {
-    return true;
-  }
-}
-function markMapSeen(id: string): void {
-  try {
-    localStorage.setItem(`jg_map_seen_${id}`, '1');
-  } catch {
-    /* 無痕模式等：略過 */
-  }
-}

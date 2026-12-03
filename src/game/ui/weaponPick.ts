@@ -32,7 +32,7 @@ export function openWeaponPick(scene: Phaser.Scene, onPick: (w: WeaponId) => voi
   const veil = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x06050c, 0.9).setInteractive();
   root.add(veil);
   root.add(scene.add.text(cx, cy - 470, '選擇你的武器', { fontFamily: TITLE_FONT, fontSize: '52px', color: '#ffe6a8', stroke: '#2a1404', strokeThickness: 6 }).setOrigin(0.5));
-  root.add(scene.add.text(cx, cy - 410, '前世玩到全成就的三種打法——之後在 ☰ 暫停選單隨時可以換', { fontFamily: UI_FONT, fontSize: '20px', color: '#c8bca0' }).setOrigin(0.5));
+  root.add(scene.add.text(cx, cy - 410, '前世玩到全成就的三種打法——之後在據點的武器架隨時可以換', { fontFamily: UI_FONT, fontSize: '20px', color: '#c8bca0' }).setOrigin(0.5));
   let done = false;
   WEAPON_IDS.forEach((w, i) => {
     const x = cx + (i - 1) * 232;

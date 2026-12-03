@@ -3,7 +3,8 @@
 // 規則與擲骰都在伺服器（D-285）；這裡只送意圖、結果寫回舊 key 後叫呼叫端 reload() 重讀。
 import { captureLegacy, legacyOp } from '../client/legacyOps';
 import type { RtGear } from '../core/battle/rt/gear';
-import { loadRecord, saveRecord, spend, walletOf } from './rtRecord';
+import { cleanBag, loadRecord, saveRecord, spend, walletOf } from './rtRecord';
+import type { BagState } from './rtBag';
 import { shopOps } from './shopOps';
 import { marketOps, type MarketOps, type MarketPage } from './marketOps';
 import { tradeOps, type TradeOps, type TradePage } from './tradeOps';
@@ -22,6 +23,31 @@ export interface CampHost {
   reload: () => void;
   /** 場景還在（面板關了、場景換了就不要重讀） */
   alive: () => boolean;
+}
+
+/** 行囊改變（換裝、丟棄）：寫回紀錄 */
+export function saveBag(stage: string, st: BagState): void {
+  saveRecord(stage, { ...loadRecord(stage), bag: st.bag, equip: st.equip });
+}
+
+/** 行商面板的 ctx（營火與據點共用）；nav＝拍賣所／交易／倉庫分頁 */
+export function shopCtxFor(h: CampHost, level: number, region: string, nav: Pick<ShopCtx, 'onMarket' | 'onTrade' | 'onWarehouse'>): ShopCtx {
+  return {
+    rec: () => loadRecord(h.stage),
+    save: (r) => {
+      saveRecord(h.stage, r);
+      h.reload();
+    },
+    bag: () => cleanBag(loadRecord(h.stage)),
+    setBag: (st) => {
+      saveBag(h.stage, st);
+      h.reload();
+    },
+    level,
+    region,
+    ...nav,
+    server: shopServer(h),
+  };
 }
 
 /** 行商的買賣交給伺服器（價格、庫存、扣款都伺服器算） */

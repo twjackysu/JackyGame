@@ -982,7 +982,7 @@ export class PvpScene extends Phaser.Scene {
   }
 
   private leave(): void {
-    fadeOutThen(this, 200, () => this.scene.start('Title'));
+    fadeOutThen(this, 200, () => this.scene.start('Hub'));
   }
 }
 

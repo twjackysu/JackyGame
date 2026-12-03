@@ -97,16 +97,15 @@ import { introY } from '../fx/introLane';
 import { BAR_OVER_HERO_ALPHA, barOverHero, coversHero, crowdCoversHero, crowdStep, ghostAlpha, occludeStep } from '../fx/occlude';
 import { Ambient } from '../fx/ambient';
 import { NightLight, fireGlowTexture, nightShadeTexture, type LightSpot } from '../fx/nightLight';
-import { loadFinaleStats, playFinale, playPrologue, prologueSeen } from '../ui/finale';
+import { loadFinaleStats, playFinale } from '../ui/finale';
 import { choiceOf, loadChoices, makeChoice, saveChoices, shopDiscountPct, SPARE_DISCOUNT, type BossChoice, type ChoicePick } from '../choices';
 import { openChoice } from '../ui/choicePanel';
 import { claimThanks, ENCOUNTER_RADIUS, ESCORT_RADIUS, ESCORT_SCARED_TILES, encountersOf, leftMapsExcept, loadEncounters, markMetThisVisit, meet, openEncounters, pendingThanks, saveEncounters, type Encounter } from '../encounters';
-import { openWeaponPick, weaponChosen } from '../ui/weaponPick';
 import { OffscreenArrows } from '../rt/offscreenArrows';
 import { aboveBottomRow, blessHudRect } from '../arrowRules';
 import { mergePickup, pickupRow, pickupSize } from '../pickupMerge';
 import { buildMemoryBook } from '../ui/memoryBook';
-import { bagCtxFor, marketFor, saveSkills, shopServer, tradeFor, warehouseFor, type CampHost } from '../campPanels';
+import { bagCtxFor, marketFor, saveBag, saveSkills, shopCtxFor, tradeFor, warehouseFor, type CampHost } from '../campPanels';
 import { coreBurstCue, queenBloomCue, ventEruptCue } from '../fx/bossCues';
 import { loadMemories, MEMORIES, MEMORY_RADIUS, memoriesOf, recall, saveMemories, type Memory } from '../memories';
 import { getSettings, updateSettings } from '../settings';
@@ -854,25 +853,8 @@ export class RtBattleScene extends Phaser.Scene {
     this.pawLast.clear();
     { const en = loadEncounters(); const on = this.tracked && !this.bot; if (on) leftMapsExcept(this.stageId); this.encOpen = on ? openEncounters(en, this.stageId) : []; this.encThanks = on ? pendingThanks(en, this.stageId) : []; this.encDone = []; this.encStay = []; this.encLeave = []; this.escort = null; this.encAt.clear(); }
     { this.memQ = null; this.chestHintUntil = 0; this.memTipAt = -1e9; this.tipBlinkFrom = 0; this.tipBlinkUntil = 0; this.blinkSaidAt = -1e9; this.introRun = -1; this.reviveUntil = 0; const have = loadMemories(); this.memLeft = this.tracked && !this.bot ? memoriesOf(this.stageId).filter((m) => !have.includes(m.id)) : []; }
-    // 序章（D-134）：第一次進第一張大地圖先播前世的故事，播完才開始開場說明
-    if (!this.bot && this.stageId === WORLD_MAPS[0]!.id && !prologueSeen()) {
-      this.tipBusy = true;
-      this.menu = playPrologue(this, () => {
-        this.menu = null;
-        this.acc = 0;
-        if (weaponChosen()) return this.opening();
-        // 第一次冒險：選武器（D-150）。選長弓要重新進入地圖（戰鬥數值是開場算好的），序章已看過所以直接開場
-        this.menu = openWeaponPick(this, (w) => {
-          this.menu = null;
-          saveWeapon(w);
-          if (w !== (this.s.weapon ?? 'sword')) this.scene.restart({ stage: this.stageId, seed: this.seed, bot: '' });
-          else {
-            this.acc = 0;
-            this.opening();
-          }
-        });
-      });
-    } else this.opening();
+    // 序章與選武器（D-134／D-150）在第四期 R1 搬到據點（HubScene）：進地圖前就播完了
+    this.opening();
     this.input.addPointer(2);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p));
@@ -1725,29 +1707,7 @@ export class RtBattleScene extends Phaser.Scene {
     this.shopBtn?.setVisible(false);
     this.menu = openRtShopPanel(
       this,
-      {
-        rec: () => loadRecord(this.stageId),
-        save: (r) => {
-          saveRecord(this.stageId, r);
-          this.coinBase = coinOf(r);
-          this.dustBase = walletOf(r).dust;
-        },
-        bag: () => this.bagSt,
-        setBag: (st) => {
-          this.bagSt = st;
-          this.saveBag();
-          setGearBonus(this.s, bonusOf(st));
-          setSkillMods(this.s, this.allMods(st));
-          setEffects(this.s, effectsOf(st));
-        },
-        level: (import.meta.env.VITE_SERVER_URL ? characterCache.get()?.level : undefined) ?? this.s.prog?.level ?? 1,
-        region: this.stageId,
-        onMarket: this.tracked ? () => this.openMarket() : undefined,
-        onTrade: this.tracked ? () => this.openTrade() : undefined,
-        onWarehouse: this.tracked ? () => this.openWarehouse() : undefined,
-        // V2（D-285）：價格、庫存、扣款都伺服器算，結果寫回舊 key 後場景重讀
-        server: this.tracked ? shopServer(this.campHost()) : undefined,
-      },
+      shopCtxFor(this.campHost(), (import.meta.env.VITE_SERVER_URL ? characterCache.get()?.level : undefined) ?? this.s.prog?.level ?? 1, this.stageId, { onMarket: () => this.openMarket(), onTrade: () => this.openTrade(), onWarehouse: () => this.openWarehouse() }),
       () => {
         this.menu?.destroy();
         this.menu = null;
@@ -1809,8 +1769,7 @@ export class RtBattleScene extends Phaser.Scene {
   }
 
   private saveBag(): void {
-    const rec = loadRecord(this.stageId);
-    saveRecord(this.stageId, { ...rec, bag: this.bagSt.bag, equip: this.bagSt.equip });
+    saveBag(this.stageId, this.bagSt);
   }
 
   private openBag(fromMenu = true): void {
@@ -3069,17 +3028,8 @@ export class RtBattleScene extends Phaser.Scene {
         this.nightButton(mk, items, y);
         y += 80;
       }
-      // 兩張地圖之間直接移動（D-114）：等級、行囊共用，只是換地圖
-      // 第 26 輪：改成走登記表（D-124）——其他已開放的大地圖都列出來
-      // 第 41 輪：換地圖＋回標題排成兩欄（以前一顆一列，360×640 下面的紀錄被切掉）
-      const nav: { label: string; fn: () => void }[] = [];
-      if (!this.botName && worldMap(this.stageId)) {
-        WORLD_MAPS.forEach((m, i) => {
-          if (m.id === this.stageId || !mapOpen(m.id)) return;
-          nav.push({ label: `${i ? '前往' : '回'}${m.name}`, fn: () => this.leave(() => this.scene.start('RtBattle', { stage: m.id, bot: '' })) });
-        });
-      }
-      nav.push({ label: '回標題', fn: () => this.leave(() => this.scene.start('Title')) });
+      // 第四期 R1：換地圖改到據點的遠征隊長；這裡只留「回據點」（光門照舊能直接走到下一張）
+      const nav: { label: string; fn: () => void }[] = [{ label: tr('menu.toHub'), fn: () => this.leave(() => this.scene.start('Hub')) }];
       nav.forEach((b, i) => {
         const last = i === nav.length - 1 && nav.length % 2 === 1;
         mk(y + Math.floor(i / 2) * 80, b.label, b.fn, false, last ? 0 : i % 2 ? 170 : -170);

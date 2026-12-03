@@ -3,6 +3,7 @@ import { BootScene } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
 import { RtBattleScene } from './scenes/RtBattleScene';
 import { PvpScene } from './scenes/PvpScene';
+import { HubScene } from './scenes/HubScene';
 
 import { GAME_HEIGHT } from './screen';
 
@@ -40,6 +41,6 @@ export function createGameConfig(parent: string | HTMLElement): Phaser.Types.Cor
     },
     // 第 120 輪（D-263）：桌機在遊戲畫面上按右鍵不跳瀏覽器選單
     disableContextMenu: true,
-    scene: [BootScene, TitleScene, RtBattleScene, PvpScene],
+    scene: [BootScene, TitleScene, HubScene, RtBattleScene, PvpScene],
   };
 }

@@ -23,7 +23,8 @@ const STORAGE: Record<string, number> = {
   'src/game/ui/weaponPick.ts': 1,
   'src/game/rtControls.ts': 2,
   'src/game/scenes/RtBattleScene.ts': 9,
-  'src/game/scenes/TitleScene.ts': 3,
+  // 第四期 R1：標題的「上次玩的地圖／看過新地圖」搬到 expedition.ts（選關卡片）
+  'src/game/expedition.ts': 2,
   'src/game/chapters.ts': 2,
   'src/game/encounters.ts': 2,
   'src/game/rtRecord.ts': 2,
@@ -35,9 +36,9 @@ const STORAGE: Record<string, number> = {
 const WRITES: Record<string, number> = {
   'src/game/ui/rtBagPanel.ts': 2,
   'src/game/ui/rtShopPanel.ts': 3,
-  'src/game/scenes/RtBattleScene.ts': 23,
+  'src/game/scenes/RtBattleScene.ts': 21,
   // 第四期 R1：營火的面板接線搬來這裡和據點共用（從 RtBattleScene 搬出來的，不是新的）
-  'src/game/campPanels.ts': 3,
+  'src/game/campPanels.ts': 5,
   'src/game/rtRecord.ts': 2,
 };
 
