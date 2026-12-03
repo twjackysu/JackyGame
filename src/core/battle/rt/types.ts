@@ -40,6 +40,37 @@ export const ELITE_AFFIX_IDS: readonly EliteAffix[] = ['swift', 'tough', 'frenzy
 export const GUARD_PCT_PER_POINT = 5;
 export const SKILL_MOD_CAPS = { cdPct: 40, areaPct: 50, blockTicks: 6, distPct: 50 } as const;
 
+/**
+ * 遠征的刷怪節奏（R2，D-421；Jacky 12/3「怪自己出現在身邊、一場 5～7 分鐘、快結束出 Boss、Boss 最多打 2 分鐘」）。
+ * 每 waveTicks 在主角四周 ringUnits 外冒一群（數量隨分鐘變多）；每 eliteTicks 一隻精英；一般怪每分鐘 +hpPctPerMin% HP；
+ * bossAtTicks 叫出關卡的固定 Boss（enemies[bossIdx]），bossLimitTicks 內沒打倒就逃走（這一趟結束、戰利品照拿）。
+ * roster[i]＝第 i 分鐘起會出現的怪（用最後一列補）。
+ */
+export interface SurvivorRule {
+  waveTicks: number;
+  /** 第 0 分鐘一群幾隻、每分鐘多幾隻 */
+  waveCount: [number, number];
+  maxAlive: number;
+  ringUnits: number;
+  roster: readonly (readonly string[])[];
+  eliteTicks: number;
+  eliteId: string;
+  hpPctPerMin: number;
+  bossAtTicks: number;
+  bossLimitTicks: number;
+  bossIdx: number;
+}
+export interface RunState {
+  level: number;
+  xp: number;
+  pending: number;
+  nextWave: number;
+  nextElite: number;
+  bossId?: number;
+  bossUntil?: number;
+  result?: 'clear' | 'escaped';
+}
+
 export type StatusId = 'break' | 'slow' | 'stun' | 'atkUp' | 'burn' | 'poison' | 'freeze' | 'weak' | 'shield';
 
 /** 狀態規則（design/19 §2.10）：疊層上限；持續傷害每 30 ticks 結算一次 */
@@ -346,6 +377,10 @@ export type BattleEvent =
   | { tick: number; type: 'fury'; id: number; old: number; on: boolean }
   | { tick: number; type: 'hiddenElite'; id: number }
   | { tick: number; type: 'riot'; count: number; elite: boolean; x: number; y: number }
+  /** 本局等級（R2，D-421）：升級（一次可能連升，pending＝還沒選的三選一數）／Boss 登場（倒數 until 之前沒打倒就逃走）／這一趟結束 */
+  | { tick: number; type: 'runLevel'; level: number; pending: number }
+  | { tick: number; type: 'runBoss'; id: number; until: number }
+  | { tick: number; type: 'runEnd'; result: 'clear' | 'escaped' }
   | { tick: number; type: 'chest'; chest: string; loot: Partial<Record<LootId, number>> }
   | { tick: number; type: 'rest'; id: number; campfire: string }
   | { tick: number; type: 'drop'; item: number; kind: LootId; amount: number; rarity?: 1 | 2 | 3; uq?: number }
@@ -544,6 +579,8 @@ export interface StageDefinition {
   /** 精英詞綴（D-113）：tier elite、會移動的地圖精英出生時有 chancePct% 機率帶一個詞綴（用掉落亂數抽） */
   eliteAffixes?: { chancePct: number };
   hiddenElite?: { streak: number; enemyId: string; hpPct?: number; atkPct?: number; lootPct?: number };
+  /** 遠征（R2 本局等級＋倖存者節奏，D-421）：BattleSetup.run 才開；規則見 SurvivorRule */
+  survivor?: SurvivorRule;
   /** 隱藏寶箱（需要 loot） */
   chests?: Chest[];
   /** 營火（需要 mapAi） */
@@ -650,6 +687,11 @@ export interface BattleState extends PlayerCtl {
   streak?: number;
   /** 下一次狼群暴動的 tick（riot；第一個 tick 排定） */
   riotAt?: number;
+  /**
+   * 這一趟遠征（R2，D-421；只有 BattleSetup.run 且關卡有 survivor 才有）：本局等級、經驗、還沒選的三選一數；
+   * 刷怪節奏（下一波、下一隻精英）、Boss（id、逃走的 tick）、結果。不寫進永久存檔。
+   */
+  run?: RunState;
   /** 打開過的寶箱 id */
   chestsOpened?: string[];
   /** 在營火復活的次數 */

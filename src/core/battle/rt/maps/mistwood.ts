@@ -151,6 +151,8 @@ export function makeMistwoodStage(): StageDefinition {
     riot: { everyTicks: [sec(300), sec(480)], count: [5, 8], enemyId: 'wolf', eliteId: 'alpha_wolf', eliteChance: 25, hpPct: 30, lootPct: 100 },
     // 隱藏精英（design/20 C2-3）：不倒下連續打倒 12 隻（約三群）普通怪 → 附近冒出強化首領，掉落 +200%
     eliteAffixes: { chancePct: 60 },
+    // 遠征（R2 小樣本，D-421）：BattleSetup.run 才開；5 分鐘叫出狼王、2 分鐘內沒打倒就逃走
+    survivor: { waveTicks: sec(3), waveCount: [1, 1], maxAlive: 22, ringUnits: 9, roster: [['wolf_pup', 'wolf'], ['wolf_pup', 'wolf', 'wolf'], ['wolf', 'wolf', 'thorn_shooter'], ['wolf', 'thorn_shooter', 'alpha_wolf']], eliteTicks: sec(45), eliteId: 'alpha_wolf', hpPctPerMin: 30, bossAtTicks: sec(300), bossLimitTicks: sec(120), bossIdx: 0 },
     hiddenElite: { streak: 12, enemyId: 'alpha_wolf', hpPct: 150, atkPct: 50, lootPct: 200 },
     // 隱藏寶箱（design/20 C2：靠近才淡淡出現「這個地方似乎有點熟悉……」）：都在路線旁的角落
     chests: [

@@ -1,0 +1,26 @@
+import { it } from 'vitest';
+import { STAGES } from '../src/core/battle/rt/data';
+import { createBattle, playerOf, step } from '../src/core/battle/rt/engine';
+import { makeMistwoodStage } from '../src/core/battle/rt/maps/mistwood';
+import { BOT_PROFILES, PlayerBot } from '../src/core/battle/rt/sim';
+import { AUTO_SKILL_IDS } from '../src/core/battle/rt/auto';
+import { TICKS_PER_SEC } from '../src/core/battle/rt/types';
+it.skipIf(!process.env.PROBE)('probe', () => {
+  STAGES.mistwood ??= makeMistwoodStage();
+  for (const weapon of [undefined, 'bow', 'staff'] as const) for (const seed of [1, 2, 3]) {
+    const lv = Number(process.env.LV ?? 3);
+    const s = createBattle({ stageId: 'mistwood', seed, weapon, run: true, autoSkills: AUTO_SKILL_IDS, level: lv });
+    const bot = new PlayerBot({ ...BOT_PROFILES[(process.env.BOT ?? 'normal') as 'normal'], ult: true, potionAtPct: 35 }, 'n');
+    const lvAt: number[] = [];
+    let kills = 0, maxAlive = 0;
+    while (s.outcome === 'running' && s.tick < 480 * TICKS_PER_SEC) {
+      step(s, bot.decide(s));
+      for (const e of s.events) { if (e.type === 'runLevel') lvAt.push(Math.round(e.tick / 30)); if (e.type === 'death' && e.id !== 1) kills++; }
+      s.events.length = 0;
+      if (s.tick % 30 === 0) maxAlive = Math.max(maxAlive, s.units.filter((u) => u.side === 'enemy' && !u.dead).length);
+    }
+    const gaps = lvAt.map((t, i) => t - (lvAt[i - 1] ?? 0));
+    const boss = s.events; void boss;
+    console.log(`${weapon ?? 'sword'} s${seed} ${s.outcome} ${Math.round(s.tick / 30)}s runLv ${s.run!.level} kills ${kills} maxAlive ${maxAlive} hp ${playerOf(s).hp}/${playerOf(s).maxHp} potions ${s.potions} picks ${s.bless!.taken.join(',')}\n  lvAt ${lvAt.join(' ')}\n  gaps med ${gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)]}`);
+  }
+}, 600000);

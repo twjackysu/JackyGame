@@ -2,11 +2,11 @@
 // 不依賴 Phaser；畫面層只能送 BattleCommand、讀 BattleState。
 import { AFFIX_ATTACKS, ARENA_CHARGE, DODGE_REFUND_PCT, ENEMIES, STAGES, WEAPONS, variantB } from './data';
 import { autoPick, cleanAutoSkills } from './auto';
-import { BLESS_GAMBLE, BLESS_RULES, EFFECT_IDS, EFFECTS, blessNeed, effectDef, gambleCursePct, mergeEffectMods, tryVariantId, type EffectBurst, type EffectDef } from './effects';
+import { BLESS_GAMBLE, BLESS_RULES, EFFECT_IDS, EFFECTS, RUN_RULES, blessNeed, effectDef, gambleCursePct, learnCardId, mergeEffectMods, runOwns, runXpToNext, tryVariantId, upCardId, type EffectBurst, type EffectDef } from './effects';
 import { pvpCc, pvpDamage, pvpMaxHp } from './pvp';
-import { HIDDEN_GROUP, killXp, RIOT_GROUP, rollEnemyLoot, type LootContext } from './loot';
+import { HIDDEN_GROUP, killXp, RIOT_GROUP, SURV_GROUP, rollEnemyLoot, type LootContext } from './loot';
 import type { Action, AreaAttack, EliteAffix, BattleCommand, BattleEvent, BattleState, EnemyDefinition, GroundItem, LootId, PlayerCtl, PlayerDefinition, Shape, SkillDefinition, SkillHit, SkillMod, SpawnGroup, StageDefinition, StageHazard, StageVent, StatusApply, StatusId, Unit } from './types';
-import { AGGRO_RULES, aggroUnitsOf, CAMPFIRE_RULES, CHEST_RULES, GUARD_PCT_PER_POINT, ELITE_AFFIX_IDS, ELITE_AFFIXES, LOOT_RULES, MAP_AI_LIMITS, RESPAWN_MIN_PLAYER_UNITS, SKILL_MOD_CAPS, STATUS_RULES, TICKS_PER_SEC, UNIT } from './types';
+import { AGGRO_RULES, aggroUnitsOf, CAMPFIRE_RULES, CHEST_RULES, GUARD_PCT_PER_POINT, ELITE_AFFIX_IDS, ELITE_AFFIXES, LOOT_RULES, MAP_AI_LIMITS, RESPAWN_MIN_PLAYER_UNITS, SKILL_MOD_CAPS, STATUS_RULES, TICKS_PER_SEC, UNIT, sec } from './types';
 import { cellIndex, clearLine, flowField, gridOf, nextWaypoint } from './path';
 import { cosStep, evenStep, inSectorAngle, randStep, sinStep, xpCurve } from '../../fixedMath';
 
@@ -106,6 +106,8 @@ export interface BattleSetup {
   /** 等級與目前經驗（需要 StageDefinition.progression；預設 1／0） */
   level?: number;
   xp?: number;
+  /** 遠征（R2，D-421；需要 StageDefinition.survivor＋progression）：本局等級從 1 開始、怪從四周冒出來、時間到叫出 Boss */
+  run?: boolean;
 }
 
 /**
@@ -154,18 +156,21 @@ export function createBattle(setup: BattleSetup): BattleState {
     p.hp = p.maxHp;
   }
   if (setup.night && stage.night) s.night = true;
-  if (setup.bless && stage.bless) {
+  const run = !!setup.run && !!stage.survivor && !!s.prog && !stage.pvp;
+  if (run) s.run = { level: 1, xp: 0, pending: 1, nextWave: sec(3), nextElite: stage.survivor!.eliteTicks };
+  if ((setup.bless || run) && (stage.bless || run)) {
     s.bless = { rng: ((setup.seed ^ 0x2545f491) >>> 0) || 1, meter: 0, taken: [], rerolls: BLESS_RULES.rerolls };
     for (let i = 0; i < 8; i++) blessRand(s); // 打散初始種子（相鄰的種子第一手不會都一樣）
   }
+  if (run) maybeBlessOffer(s); // 出發先選第一招
   const perm = [...new Set(setup.effects ?? [])].filter((id) => !stage.pvp && Object.prototype.hasOwnProperty.call(EFFECTS, id));
   if (perm.length) {
     s.bless ??= { rng: 1, meter: 0, taken: [], rerolls: 0, off: true };
     s.bless.perm = perm;
     applyBless(s);
   }
-  stage.enemies.forEach((_, i) => s.units.push(makeFixed(s, stage, i)));
-  for (const g of stage.spawnGroups ?? []) {
+  if (!run) stage.enemies.forEach((_, i) => s.units.push(makeFixed(s, stage, i)));
+  for (const g of run ? [] : stage.spawnGroups ?? []) {
     if (g.nightOnly && !s.night) continue;
     // 開場：等角度排在半徑 60% 的圓上（不用亂數，方便擺關卡）；石頭上的會被推出去
     for (let k = 0; k < g.maxAlive; k++) {
@@ -511,7 +516,8 @@ function recomputeAtk(s: BattleState, p: Unit): void {
   const base = s.prog?.baseAtk ?? s.enhance?.baseAtk ?? p.atk;
   const lvPct = s.prog && st?.progression ? st.progression.atkPctPerLevel * (s.prog.level - 1) : 0;
   const enPct = s.enhance && st?.lootEnhance ? st.lootEnhance.atkPctPerLevel * s.enhance.level : 0;
-  p.atk = Math.round((base * (100 + lvPct + enPct)) / 100);
+  const runPct = s.run && p === s.units[0] ? RUN_RULES.atkPct * (s.run.level - 1) : 0;
+  p.atk = Math.round((base * (100 + lvPct + enPct + runPct)) / 100);
 }
 
 /** 依等級重算最大 HP 與攻擊；HP 補上增加的量 */
@@ -519,7 +525,8 @@ function applyLevel(s: BattleState, p: Unit): void {
   const rule = STAGES[s.stageId]?.progression;
   if (!rule || !s.prog) return;
   const before = p.maxHp;
-  p.maxHp = Math.round((s.prog.baseHp * (100 + rule.hpPctPerLevel * (s.prog.level - 1))) / 100);
+  const runPm = s.run ? RUN_RULES.hpPermille * (s.run.level - 1) : 0;
+  p.maxHp = Math.round((s.prog.baseHp * (1000 + 10 * rule.hpPctPerLevel * (s.prog.level - 1) + runPm)) / 1000);
   if (!p.dead) p.hp = Math.min(p.maxHp, p.hp + Math.max(0, p.maxHp - before));
   recomputeAtk(s, p);
 }
@@ -697,6 +704,17 @@ function rollBlessOffer(s: BattleState, avoid: readonly string[] = []): string[]
 /** 計量滿了就出三選一（已經有一手在等、或這趟拿滿了就不出） */
 function maybeBlessOffer(s: BattleState): void {
   const b = s.bless!;
+  if (s.run) {
+    if (b.offer || s.run.pending <= 0) return;
+    const ids = rollRunOffer(s);
+    if (!ids.length) {
+      s.run.pending = 0; // 什麼都拿滿了（不太可能）：不卡住
+      return;
+    }
+    b.offer = ids;
+    emit(s, { tick: s.tick, type: 'blessOffer', ids });
+    return;
+  }
   if (b.off || b.offer || b.taken.length >= BLESS_RULES.max || b.meter < blessNeed(b.taken.length)) return;
   const ids = rollBlessOffer(s);
   if (!ids.length) return;
@@ -711,7 +729,7 @@ function maybeBlessOffer(s: BattleState): void {
  */
 function gamblePool(s: BattleState): string[] {
   const b = s.bless!;
-  if (!BLESS_GAMBLE.on || !b.offer || b.taken.length < BLESS_GAMBLE.from || b.taken.length > BLESS_RULES.max - 2) return [];
+  if (s.run || !BLESS_GAMBLE.on || !b.offer || b.taken.length < BLESS_GAMBLE.from || b.taken.length > BLESS_RULES.max - 2) return [];
   const w = s.weapon ?? 'sword';
   return EFFECT_IDS.filter((id) => !b.taken.includes(id) && !b.perm?.includes(id) && !b.offer!.includes(id) && (!effectDef(id)!.weapons || effectDef(id)!.weapons!.includes(w)));
 }
@@ -745,7 +763,7 @@ function blessCommand(s: BattleState, c: { pick?: number; reroll?: boolean; gamb
   if (c.reroll) {
     if (b.rerolls <= 0) return;
     b.rerolls--;
-    const ids = rollBlessOffer(s, b.offer);
+    const ids = s.run ? rollRunOffer(s, b.offer) : rollBlessOffer(s, b.offer);
     if (ids.length) {
       b.offer = ids;
       // 蓋著的牌留著（換一批只換檯面上的三張）；換完剛好沒東西可翻就收掉
@@ -756,7 +774,8 @@ function blessCommand(s: BattleState, c: { pick?: number; reroll?: boolean; gamb
   }
   const id = typeof c.pick === 'number' ? b.offer[c.pick] : undefined;
   if (!id) return;
-  b.meter = Math.max(0, b.meter - blessNeed(b.taken.length));
+  if (s.run) s.run.pending = Math.max(0, s.run.pending - 1);
+  else b.meter = Math.max(0, b.meter - blessNeed(b.taken.length));
   b.taken.push(id);
   delete b.offer;
   delete b.dark;
@@ -798,7 +817,7 @@ function blessBurst(s: BattleState, p: Unit, x: number, y: number, k: EffectBurs
 /** 主角打倒敵人：累積計量、觸發擊殺效果（爆炸可以連鎖，最多四層） */
 function blessKill(s: BattleState, p: Unit, dead: Unit): void {
   const b = s.bless!;
-  if (!dead.summonedBy && !b.off) b.meter += dead.tier === 'boss' ? 5 : dead.tier === 'elite' ? 2 : 1;
+  if (!dead.summonedBy && !b.off && !s.run) b.meter += dead.tier === 'boss' ? 5 : dead.tier === 'elite' ? 2 : 1;
   for (const e of blessEffects(s)) {
     const k = e.onKill;
     if (!k) continue;
@@ -806,6 +825,164 @@ function blessKill(s: BattleState, p: Unit, dead: Unit): void {
     if (k.burst && burstDepth < 4) blessBurst(s, p, dead.x, dead.y, k.burst, e.id);
   }
   if (burstDepth === 0) maybeBlessOffer(s);
+}
+
+// ---------------- 遠征（R2 本局等級＋倖存者節奏，D-421） ----------------
+/**
+ * 升級三選一的牌（用祝福自己的亂數）：
+ * - 學會（還沒學的技能欄；大招要本局 ultFrom 級以後）：手上不到兩招時至少兩張，之後一手最多一張；
+ * - 強化（已學會的技能，同一招最多 upMax 張）；燼火祝福的固定效果；變化（試招，只給學會的招，稀有）。
+ */
+function rollRunOffer(s: BattleState, avoid: readonly string[] = []): string[] {
+  const b = s.bless!;
+  const run = s.run!;
+  const w = WEAPONS[s.weapon ?? 'sword'];
+  const skills = Object.keys(w.skills);
+  const owned = skills.filter((id) => runOwns(s, id));
+  const learn = skills.filter((id) => !owned.includes(id) && (id !== 'blade_storm' || run.level >= RUN_RULES.ultFrom)).map(learnCardId);
+  const ups: string[] = [];
+  for (const id of owned) {
+    let n = 1;
+    while (n <= RUN_RULES.upMax && b.taken.includes(upCardId(id, n))) n++;
+    if (n <= RUN_RULES.upMax) ups.push(upCardId(id, n));
+  }
+  const fixed = EFFECT_IDS.filter((id) => !b.taken.includes(id) && !b.perm?.includes(id) && (!effectDef(id)!.weapons || effectDef(id)!.weapons!.includes(w.id)));
+  const tries: string[] = [];
+  for (const skill of owned) {
+    if (b.taken.some((id) => id.startsWith(`try:${skill}:`))) continue;
+    for (const k of [1, 2] as const) if ((k === 1 ? w.variants : w.variantsB)[skill] && chosenIdx(s, skill) !== k) tries.push(tryVariantId(skill, k));
+  }
+  const pickFrom = (pool: string[]): string | undefined => {
+    if (!pool.length) return undefined;
+    const fresh = pool.filter((id) => !avoid.includes(id));
+    const from = fresh.length ? fresh : pool;
+    const id = from[Math.floor(blessRand(s) * from.length)]!;
+    pool.splice(pool.indexOf(id), 1);
+    return id;
+  };
+  const out: string[] = [];
+  const push = (id: string | undefined): void => {
+    if (id && !out.includes(id)) out.push(id);
+  };
+  if (owned.length < 2) {
+    push(pickFrom(learn));
+    push(pickFrom(learn));
+  } else if (learn.length && blessRand(s) < 0.5) push(pickFrom(learn));
+  if (tries.length && blessRand(s) < 0.15) push(pickFrom(tries));
+  while (out.length < BLESS_RULES.choices) {
+    const roll = blessRand(s);
+    const id = roll < 0.55 ? pickFrom(ups) ?? pickFrom(fixed) : pickFrom(fixed) ?? pickFrom(ups);
+    if (!id) break;
+    push(id);
+  }
+  while (out.length < BLESS_RULES.choices && (learn.length || tries.length)) push(pickFrom(learn) ?? pickFrom(tries));
+  return out;
+}
+
+/** 遠征的怪：醒著、衝著主角來；一般怪隨分鐘變強 */
+function runSpawn(s: BattleState, defId: string, x: number, y: number, tier: 'normal' | 'elite', hpPct: number): Unit {
+  const m = makeEnemy(s, ENEMIES[defId]!, x, y);
+  if (hpPct) m.hp = m.maxHp = Math.round((m.maxHp * (100 + hpPct)) / 100);
+  clampArena(s, m);
+  m.tier = tier;
+  m.homeX = m.x;
+  m.homeY = m.y;
+  m.groupId = SURV_GROUP;
+  m.mode = 'combat';
+  m.engagedTick = s.tick;
+  m.aggroTick = s.tick;
+  m.nextAttackTick = s.tick + TICKS_PER_SEC;
+  s.units.push(m);
+  return m;
+}
+
+/** 遠征的節奏：刷怪、精英、Boss 登場與逃走 */
+function processRun(s: BattleState): void {
+  const run = s.run!;
+  const st = STAGES[s.stageId]!;
+  const r = st.survivor!;
+  const p = playerOf(s);
+  if (p.dead || run.result) return;
+  // 屍體每秒清一次（遠征會打倒幾百隻，不留在陣列裡拖慢每個 tick）
+  if (s.tick % TICKS_PER_SEC === 0) s.units = s.units.filter((x) => !(x.dead && x.side === 'enemy' && x.groupId === SURV_GROUP));
+  const minute = Math.floor(s.tick / (60 * TICKS_PER_SEC));
+  const hpPct = r.hpPctPerMin * minute;
+  if (run.bossId === undefined && s.tick >= r.bossAtTicks) {
+    const at = ringSpot(s, p, 7) ?? ringSpot(s, p, 5);
+    if (at) {
+      const m = makeFixed(s, st, r.bossIdx);
+      m.x = at.x;
+      m.y = at.y;
+      clampArena(s, m);
+      m.mode = 'combat';
+      m.tier = 'boss';
+      m.homeX = m.x;
+      m.homeY = m.y;
+      m.engagedTick = s.tick;
+      m.aggroTick = s.tick;
+      m.nextAttackTick = s.tick + 2 * TICKS_PER_SEC;
+      s.units.push(m);
+      run.bossId = m.id;
+      run.bossUntil = s.tick + r.bossLimitTicks;
+      emit(s, { tick: s.tick, type: 'runBoss', id: m.id, until: run.bossUntil });
+    }
+  }
+  if (run.bossUntil !== undefined && s.tick >= run.bossUntil) {
+    // 時間到 Boss 逃走：這一趟結束（戰利品照拿）
+    s.units = s.units.filter((x) => x.id !== run.bossId);
+    s.telegraphs = s.telegraphs.filter((t) => t.ownerId !== run.bossId);
+    if (p.targetId === run.bossId) p.targetId = null;
+    run.result = 'escaped';
+    emit(s, { tick: s.tick, type: 'runEnd', result: 'escaped' });
+    return;
+  }
+  const alive = s.units.reduce((n, x) => n + (x.side === 'enemy' && !x.dead ? 1 : 0), 0);
+  if (s.tick >= run.nextElite) {
+    run.nextElite = s.tick + r.eliteTicks;
+    const at = ringSpot(s, p, r.ringUnits);
+    if (at) runSpawn(s, r.eliteId, at.x, at.y, 'elite', hpPct);
+  }
+  if (s.tick < run.nextWave) return;
+  run.nextWave = s.tick + r.waveTicks;
+  // Boss 戰中小怪少一點（Boss 是主角）
+  const want = Math.min(r.waveCount[0] + r.waveCount[1] * minute, run.bossId !== undefined ? 3 : 99);
+  const n = Math.min(want, r.maxAlive - alive);
+  if (n <= 0) return;
+  const at = ringSpot(s, p, r.ringUnits) ?? ringSpot(s, p, r.ringUnits - 3);
+  if (!at) return;
+  const roster = r.roster[Math.min(minute, r.roster.length - 1)]!;
+  for (let i = 0; i < n; i++) {
+    const a = evenStep(i, n);
+    let mx = at.x + Math.round(cosStep(a) * 1.5 * UNIT);
+    let my = at.y + Math.round(sinStep(a) * 1.5 * UNIT);
+    if (s.arena.solid && isSolidAt(s.arena.solid, mx, my)) [mx, my] = [at.x, at.y];
+    runSpawn(s, roster[Math.floor(nextRand(s) * roster.length)]!, mx, my, 'normal', hpPct);
+  }
+}
+
+/** 遠征中打倒一隻：本局經驗（小怪 1、精英 eliteXp）、升級；打倒 Boss＝這一趟過關 */
+function runKill(s: BattleState, dead: Unit): void {
+  const run = s.run!;
+  if (dead.summonedBy) return;
+  if (dead.id === run.bossId) {
+    run.result = 'clear';
+    emit(s, { tick: s.tick, type: 'runEnd', result: 'clear' });
+    return;
+  }
+  run.xp += dead.tier === 'elite' ? RUN_RULES.eliteXp : 1;
+  const p = s.units[0]!;
+  let up = 0;
+  while (run.xp >= runXpToNext(run.level)) {
+    run.xp -= runXpToNext(run.level);
+    run.level++;
+    run.pending++;
+    up++;
+  }
+  if (!up) return;
+  applyLevel(s, p);
+  if (!p.dead) p.hp = Math.min(p.maxHp, p.hp + Math.round((p.maxHp * RUN_RULES.healPct * up) / 100));
+  emit(s, { tick: s.tick, type: 'runLevel', level: run.level, pending: run.pending });
+  maybeBlessOffer(s);
 }
 
 /** 切換自動施放的技能欄（P1，D-342）：馬上生效（只影響「下一招要不要自己放」，不動正在放的招） */
@@ -1159,6 +1336,7 @@ function applyHp(s: BattleState, src: Unit, dst: Unit, amount: number, crit: boo
     if (dst.side === 'enemy' && STAGES[s.stageId]?.hiddenElite && dst.tier === 'normal' && !dst.summonedBy) s.streak = (s.streak ?? 0) + 1;
     if (s.ground && dst.side === 'enemy' && !dst.summonedBy) rollDrops(s, dst);
     if (s.prog && dst.side === 'enemy') gainXp(s, dst);
+    if (s.run && dst.side === 'enemy') runKill(s, dst);
     if (s.bless && dst.side === 'enemy' && src.side === 'player' && !src.pid) blessKill(s, src, dst);
     if (dst.mode && ENEMIES[dst.defId]?.boss && !(s.bossKills ??= []).includes(dst.defId)) s.bossKills.push(dst.defId);
     if (dst.fury) s.furyKills = (s.furyKills ?? 0) + 1;
@@ -1382,6 +1560,7 @@ function currentTarget(s: BattleState, p: Unit): Unit | undefined {
 function startSkill(s: BattleState, p: Unit, id: string, aim?: Unit): boolean {
   const sk = skillDef(s, id, p);
   if (!sk || p.dead || disabled(p, s.tick)) return false;
+  if (!p.pid && !runOwns(s, id)) return false;
   if ((p.ready[id] ?? 0) > s.tick) return false;
   if (sk.mp && p.mp < sk.mp) return false;
   // D-348（Jacky：「技能應該可以重複施展，兩個都有效果、不會彼此中斷」）：已經有一招在放時，新的一招疊上去各自打完。
@@ -1471,7 +1650,7 @@ const inSafeZone = (s: BattleState, p: Unit): boolean => !!campfireNear(s, p.x, 
 
 function restAtCampfire(s: BattleState, p: Unit): boolean {
   const c = campfireNear(s, p.x, p.y, CAMPFIRE_RULES.restUnits);
-  if (!c || p.dead || s.units.some((e) => e.side === 'enemy' && !e.dead && e.mode === 'combat')) return false;
+  if (!c || p.dead || s.run || s.units.some((e) => e.side === 'enemy' && !e.dead && e.mode === 'combat')) return false;
   p.hp = p.maxHp;
   p.statuses = [];
   const ctl = ctlOf(s, p);
@@ -1486,7 +1665,7 @@ function restAtCampfire(s: BattleState, p: Unit): boolean {
 /** 倒下 → 在最後休息的營火復活：HP 全滿、3 秒無敵，戰鬥中的怪全部脫戰回家 */
 function reviveAtCampfire(s: BattleState, p: Unit): boolean {
   const fires = campfiresOf(s);
-  if (!STAGES[s.stageId]?.reviveAtCampfire || !fires.length) return false;
+  if (!STAGES[s.stageId]?.reviveAtCampfire || !fires.length || s.run) return false;
   const ctl = ctlOf(s, p);
   const c = fires.find((f) => f.id === ctl.campfireId) ?? fires[0]!;
   p.dead = false;
@@ -1794,6 +1973,15 @@ function mapAi(s: BattleState, e: Unit, p: Unit): boolean {
       emit(s, { tick: s.tick, type: 'reset', id: e.id });
     } else navToward(s, e, hx, hy, 0, 1.3);
     return true;
+  }
+  // 遠征：怪是衝著主角來的，不脫戰、不回家（只保留同時追擊上限）
+  if (s.run) {
+    if (!e.action && queuedBehind(s, e)) {
+      face(e, p);
+      if (!disabled(e, s.tick) && dist(e.x, e.y, p.x, p.y) > MAP_AI_LIMITS.queueHoldUnits * UNIT) navToward(s, e, p.x, p.y, MAP_AI_LIMITS.queueHoldUnits * UNIT);
+      return true;
+    }
+    return false;
   }
   // Boss 區域：玩家跑出去 → Boss 回家（回到原位時整場重置）
   const zone = STAGES[s.stageId]?.bossZone;
@@ -2134,10 +2322,13 @@ export function step(s: BattleState, cmds: readonly BattleCommand[] = []): void 
   for (const x of s.units) if (x.statuses.length) x.statuses = x.statuses.filter((st) => st.until > s.tick);
   const rpm = STAGES[s.stageId]?.rampPctPerMin;
   if (rpm && s.tick % (60 * TICKS_PER_SEC) === 0) emit(s, { tick: s.tick, type: 'ramp', minute: s.tick / (60 * TICKS_PER_SEC), pct: rampPct(s) });
-  processRespawns(s);
-  processBossRespawn(s);
-  processRiot(s);
-  processHiddenElite(s);
+  if (s.run) processRun(s);
+  else {
+    processRespawns(s);
+    processBossRespawn(s);
+    processRiot(s);
+    processHiddenElite(s);
+  }
   processPickup(s);
   processChests(s);
   processHazards(s);
@@ -2149,7 +2340,9 @@ export function step(s: BattleState, cmds: readonly BattleCommand[] = []): void 
     if (p.dead && !reviveAtCampfire(s, p)) down++;
   }
   if (down === ps.length) s.outcome = 'defeat';
-  else if (s.pvp) {
+  else if (s.run) {
+    if (s.run.result) s.outcome = s.run.result === 'clear' ? 'victory' : 'timeout';
+  } else if (s.pvp) {
     // PvP：主角那隊全倒＝敗、其他隊全倒＝勝
     const me = teamOf(s.units[0]!);
     const alive = (mine: boolean) => ps.some((u) => !u.dead && (teamOf(u) === me) === mine);

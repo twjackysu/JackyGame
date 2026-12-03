@@ -2,7 +2,7 @@
 // P2 燼火祝福＝這趟暫時擁有（回營火休息或倒下就清空）；P3 獨特效果裝備＝永久擁有；兩邊從這一池取用。
 // 這裡只有資料與純函式；結算在 engine.ts（畫面層只讀事件演出）。
 import { WEAPONS, type WeaponKind } from './data';
-import { sec, u, type SkillMod, type StatusApply } from './types';
+import { sec, u, type BattleState, type SkillMod, type StatusApply } from './types';
 
 /** 視覺語言（工程原則的元素表）：畫面層照這個挑顏色與粒子 */
 export type EffectElement = 'fire' | 'ice' | 'thunder' | 'poison' | 'phys' | 'light' | 'dark';
@@ -81,6 +81,7 @@ export function effectDef(id: string, weapon: WeaponKind = 'sword'): EffectDef |
 }
 
 function buildEffect(id: string, weapon: WeaponKind): EffectDef | undefined {
+  if (id.startsWith('learn:') || id.startsWith('up:')) return runCard(id, weapon);
   if (!id.startsWith('try:')) {
     const d = EFFECTS[id];
     return d && { ...d, desc: d.desc.replace(/\{(\w+)\}/g, (m, skill: string) => WEAPONS[weapon].skills[skill]?.name ?? m) };
@@ -93,6 +94,32 @@ function buildEffect(id: string, weapon: WeaponKind): EffectDef | undefined {
   const base = w.skills[skill];
   if (!alt || !base) return undefined;
   return { id, name: `試招・${alt.variantName}`, desc: `「${base.name}」這趟改用：${alt.desc}`, element: 'dark', glyph: 1, variant: { skill, idx } };
+}
+
+/**
+ * 本局等級（R2，D-421；照 RO 倖存者的數字起步，用 Bot 調）：
+ * - 每升一級固定攻擊 +atkPct%、最大 HP +hpPermille‰、回 healPct% 最大 HP；
+ * - 出發時先選一招（pending 1）；第 n 級升 n+1 要 xpBase＋xpStep×n 點（小怪 1、精英 eliteXp、Boss 不算）；
+ * - 技能強化卡：每張 +upDmg% 傷害、−upCd% 冷卻（冷卻照 SKILL_MOD_CAPS 夾），同一招最多 upMax 張；
+ * - 大招要本局 ultFrom 級以後才會出現在「學會」卡裡。
+ */
+export const RUN_RULES = { atkPct: 3, hpPermille: 5, healPct: 20, xpBase: 2, xpStep: 1, eliteXp: 5, upDmg: 20, upCd: 8, upMax: 5, ultFrom: 6 } as const;
+export const runXpToNext = (level: number): number => RUN_RULES.xpBase + RUN_RULES.xpStep * Math.max(1, level);
+/** 學會卡：learn:<技能欄>；強化卡：up:<技能欄>:<第幾張>（每張是不同 id，祝福「不重複」的規則照用） */
+export const learnCardId = (skill: string): string => `learn:${skill}`;
+export const upCardId = (skill: string, n: number): string => `up:${skill}:${n}`;
+
+/** 遠征中只有學會的技能能放（Jacky 12/3：每趟只有普攻，技能局內才拿）；不是遠征＝都能放 */
+export const runOwns = (s: Pick<BattleState, 'run' | 'bless'>, skill: string): boolean => !s.run || !!s.bless?.taken.includes(learnCardId(skill));
+
+function runCard(id: string, weapon: WeaponKind): EffectDef | undefined {
+  const [kind, skill, k] = id.split(':');
+  const base = skill ? WEAPONS[weapon].skills[skill] : undefined;
+  if (!base) return undefined;
+  if (kind === 'learn') return { id, name: `學會・${base.name}`, desc: `這一趟開始自動施放「${base.name}」`, element: 'light', glyph: 2 };
+  const n = Number(k);
+  if (!Number.isInteger(n) || n < 1 || n > RUN_RULES.upMax) return undefined;
+  return { id, name: `${base.name} +${n}`, desc: `「${base.name}」傷害 +${RUN_RULES.upDmg}%、冷卻 −${RUN_RULES.upCd}%`, element: 'phys', glyph: 1, mods: { [skill!]: { dmgPct: RUN_RULES.upDmg, cdPct: RUN_RULES.upCd } } };
 }
 
 /**

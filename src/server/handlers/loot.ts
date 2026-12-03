@@ -23,6 +23,8 @@ import { freshView, frontPos, idParam, loadInv } from './inv';
 export const PVE_BATTLE_TTL = 3 * 60 * 60 * 1000;
 /** 人類打怪速度上限：開場可以先打 KILL_BURST 隻，之後每分鐘 KILLS_PER_MIN 隻（第 160 輪 40／10 → 48／14：第 4 欄換成自動的範圍招後，滿裝 Bot 在荊棘谷沼澤一波會超過舊上限，D-345；第 162 輪開場 14 → 18：第 3 欄也換成自動的遠距招後，霧語森林狼窩一波連殺會把 14 用完，每分鐘 48 不用動，D-350） */
 export const KILLS_PER_MIN = 48;
+/** 遠征（R2，D-421）：怪從四周一直冒出來，人類每分鐘打得到的上限高很多（每隻怪的來源上限另外由 killCap 管） */
+export const RUN_KILLS_PER_MIN = 150;
 export const KILL_BURST = 18;
 /** 一場最多申請幾次 */
 export const MAX_CLAIMS = 3000;
@@ -35,6 +37,8 @@ interface StoredBattle {
   id: string;
   stageId: string;
   night: boolean;
+  /** 遠征（R2）：打怪速度上限用 RUN_KILLS_PER_MIN */
+  run?: boolean;
   at: number;
   /** 最後一次的 killSeq */
   seq: number;
@@ -62,7 +66,8 @@ function parse(json: string | undefined): StoredBattle | null {
 /** 打怪速度權杖桶現在有幾個（舊資料沒有 rate：照以前「開戰時滿的」算） */
 function rateNow(b: StoredBattle, now: number): { tokens: number; at: number } {
   const r = b.rate ?? { tokens: KILL_BURST, at: b.at };
-  return { tokens: Math.min(KILL_BURST, r.tokens + (Math.max(0, now - r.at) * KILLS_PER_MIN) / 60000), at: now };
+  const perMin = b.run ? RUN_KILLS_PER_MIN : KILLS_PER_MIN;
+  return { tokens: Math.min(KILL_BURST, r.tokens + (Math.max(0, now - r.at) * perMin) / 60000), at: now };
 }
 
 /** 過了補滿時間的夜光寶箱紀錄丟掉（角色列不會一直變大） */
@@ -84,12 +89,13 @@ export const lootHandlers: Pick<HandlerTable, 'battle.start' | 'loot.claim' | 'l
     const c = await ownCharacter(ctx, p?.characterId);
     const stageId = idParam(p?.stageId, 'stageId');
     const night = optBool(p?.night, 'night');
+    const run = optBool(p?.run, 'run');
     const st = stageDef(stageId);
-    if (!st?.loot || (night && !st.night)) throw new ApiError('rejected', 'stage');
+    if (!st?.loot || (night && !st.night) || (run && !st.survivor)) throw new ApiError('rejected', 'stage');
     // 還沒開放的地圖、還沒解鎖的深夜不能開（跟畫面層 mapOpen／nightUnlocked 同一條規則）
     if (!worldStageOpen(stageId, c.maps) || (night && !worldNightOpen(stageId, c.maps))) throw new ApiError('rejected', 'locked');
     const prev = parse(c.pveBattle);
-    const b: StoredBattle = { id: ctx.ids.next('pve'), stageId, night, at: ctx.clock.now(), seq: 0, claims: 0, ...(prev?.bossAt ? { bossAt: prev.bossAt } : {}), ...(prev ? { rate: rateNow(prev, ctx.clock.now()) } : {}), ...(prev?.nightAt ? { nightAt: prev.nightAt } : {}) };
+    const b: StoredBattle = { id: ctx.ids.next('pve'), stageId, night, ...(run ? { run: true } : {}), at: ctx.clock.now(), seq: 0, claims: 0, ...(prev?.bossAt ? { bossAt: prev.bossAt } : {}), ...(prev ? { rate: rateNow(prev, ctx.clock.now()) } : {}), ...(prev?.nightAt ? { nightAt: prev.nightAt } : {}) };
     await ctx.r.characters.save({ ...c, pveBattle: JSON.stringify(b) });
     return { battleId: b.id };
   },

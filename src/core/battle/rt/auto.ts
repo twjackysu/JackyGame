@@ -2,6 +2,7 @@
 // 自動的時機與目標在這裡決定（core、確定性、不用亂數）；畫面層只切開關、不決定放不放。
 // 閃避永遠手動（吃技巧的部分不自動化）；第 4 欄已換成不看時機的攻守一體招（D-345），可以自動。
 import { ctlOf, dist, enemiesOf, foesOf, inShape, playerDef, skillDef, skillShape } from './engine';
+import { runOwns } from './effects';
 import { UNIT, type BattleState, type SkillDefinition, type Unit } from './types';
 
 const DIR = 1000;
@@ -83,7 +84,7 @@ export function autoPick(s: BattleState, p: Unit): { id: string; aim?: Unit } | 
   const hot = threatened(s, p, 12);
   const order = hot ? [...AUTO_SKILL_IDS].sort((x, y) => Number(!!skillDef(s, y, p)?.guard) - Number(!!skillDef(s, x, p)?.guard)) : AUTO_SKILL_IDS;
   for (const id of order) {
-    if (!on.includes(id) || (p.ready[id] ?? 0) > s.tick) continue;
+    if (!on.includes(id) || (p.ready[id] ?? 0) > s.tick || (!p.pid && !runOwns(s, id))) continue;
     const sk = skillDef(s, id, p);
     if (!sk || sk.block || (sk.mp && p.mp < sk.mp) || (stacking && (sk.dash || a!.id === id))) continue;
     // D-347：施放中都可以走了，走位時只剩位移技不放（它會把人帶走）

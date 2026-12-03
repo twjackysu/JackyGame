@@ -9,6 +9,9 @@ import { TICKS_PER_SEC, type LootId, type StageDefinition } from './types';
 /** 精英群組 id（引擎與伺服器共用） */
 export const HIDDEN_GROUP = 'hidden';
 export const RIOT_GROUP = 'riot';
+/** 遠征（R2，D-421）從主角四周冒出來的怪；數量上限＝每秒這麼多隻（人類打得到的上限，寬鬆） */
+export const RUN_KILLS_PER_SEC = 3;
+export const SURV_GROUP = 'surv';
 
 export interface LootContext {
   stageId: string;
@@ -145,6 +148,7 @@ export function validKill(c: LootContext): boolean {
     if (c.fury || c.fixedIdx !== undefined) return false;
     if (g === RIOT_GROUP) return !!st.riot && (st.riot.enemyId === c.defId || st.riot.eliteId === c.defId);
     if (g === HIDDEN_GROUP) return st.hiddenElite?.enemyId === c.defId;
+    if (g === SURV_GROUP) return !!st.survivor && (st.survivor.eliteId === c.defId || st.survivor.roster.some((r) => r.includes(c.defId)));
     const sg = st.spawnGroups?.find((x) => x.id === g);
     return !!sg && sg.enemyId === c.defId && (!sg.nightOnly || c.night);
   }
@@ -199,6 +203,11 @@ export function killCap(c: Pick<LootContext, 'stageId' | 'defId' | 'groupId' | '
     const r = st.riot;
     if (!r) return 0;
     return Math.floor(t / Math.max(1, r.everyTicks[0])) * r.count[1];
+  }
+  if (g0 === SURV_GROUP) {
+    // 遠征：每一波最多 waveCount 上限隻、每 eliteTicks 一隻精英；寬鬆算成「每秒 RUN_KILLS_PER_SEC 隻＋開場一波」
+    const r = st.survivor;
+    return r ? r.maxAlive + Math.floor((t * RUN_KILLS_PER_SEC) / TICKS_PER_SEC) : 0;
   }
   if (g0 === HIDDEN_GROUP) {
     const h = st.hiddenElite;
