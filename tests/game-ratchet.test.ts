@@ -35,7 +35,9 @@ const STORAGE: Record<string, number> = {
 const WRITES: Record<string, number> = {
   'src/game/ui/rtBagPanel.ts': 2,
   'src/game/ui/rtShopPanel.ts': 3,
-  'src/game/scenes/RtBattleScene.ts': 24,
+  'src/game/scenes/RtBattleScene.ts': 23,
+  // 第四期 R1：營火的面板接線搬來這裡和據點共用（從 RtBattleScene 搬出來的，不是新的）
+  'src/game/campPanels.ts': 3,
   'src/game/rtRecord.ts': 2,
 };
 

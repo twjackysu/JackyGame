@@ -16,11 +16,8 @@ import { openRtShopPanel } from '../ui/rtShopPanel';
 import { openMarketPanel } from '../ui/marketPanel';
 import { openTradePanel } from '../ui/tradePanel';
 import { openWarehousePanel } from '../ui/warehousePanel';
-import { warehouseOps, type WarehouseOps, type WarehousePage } from '../warehouseOps';
-import { tradeOps, type TradeOps, type TradePage } from '../tradeOps';
 import { BannerSystem } from '../rt/BannerSystem';
 import { AFFIX_COLOR, drawMinimap } from '../rt/MinimapSystem';
-import { marketOps, type MarketOps, type MarketPage } from '../marketOps';
 import { coinOf, spendCoin } from '../rtShop';
 import { openBlessList, openBlessPanel, openGambleReveal } from '../ui/blessPanel';
 import { BLESS_CARD, blessSynergy } from '../ui/blessCard';
@@ -109,7 +106,7 @@ import { OffscreenArrows } from '../rt/offscreenArrows';
 import { aboveBottomRow, blessHudRect } from '../arrowRules';
 import { mergePickup, pickupRow, pickupSize } from '../pickupMerge';
 import { buildMemoryBook } from '../ui/memoryBook';
-import { shopOps } from '../shopOps';
+import { bagCtxFor, marketFor, saveSkills, shopServer, tradeFor, warehouseFor, type CampHost } from '../campPanels';
 import { coreBurstCue, queenBloomCue, ventEruptCue } from '../fx/bossCues';
 import { loadMemories, MEMORIES, MEMORY_RADIUS, memoriesOf, recall, saveMemories, type Memory } from '../memories';
 import { getSettings, updateSettings } from '../settings';
@@ -1244,15 +1241,7 @@ export class RtBattleScene extends Phaser.Scene {
       lv,
       (r, v, intent) => {
         // V2（D-285）：伺服器照同一份規則處理「意圖」，做完寫回舊 key；畫面先照舊存檔
-        const before = captureLegacy();
-        saveRecord(this.stageId, { ...loadRecord(this.stageId), skills: r, variants: v });
-        void legacyOp(
-          before,
-          ['skills'],
-          (c, me) =>
-            intent.kind === 'add' ? c.call('skills.add', { characterId: me.id, skill: intent.skill }) : intent.kind === 'variant' ? c.call('skills.variant', { characterId: me.id, skill: intent.skill, idx: intent.idx }) : c.call('skills.reset', { characterId: me.id }),
-          (v) => v,
-        );
+        saveSkills(this.stageId, r, v, intent);
         setSkillMods(this.s, this.allMods(this.bagSt));
         setEffects(this.s, effectsOf(this.bagSt));
         setSkillVariants(this.s, v);
@@ -1757,19 +1746,7 @@ export class RtBattleScene extends Phaser.Scene {
         onTrade: this.tracked ? () => this.openTrade() : undefined,
         onWarehouse: this.tracked ? () => this.openWarehouse() : undefined,
         // V2（D-285）：價格、庫存、扣款都伺服器算，結果寫回舊 key 後場景重讀
-        server: !this.tracked ? undefined : async (intent) => {
-          this.persist();
-          const res = await shopOps.deal(intent, this.stageId);
-          if (!res || !this.scene.isActive()) return null;
-          const rec = loadRecord(this.stageId);
-          this.bagSt = cleanBag(rec);
-          this.coinBase = coinOf(rec);
-          this.dustBase = walletOf(rec).dust;
-          setGearBonus(this.s, bonusOf(this.bagSt));
-          setSkillMods(this.s, this.allMods(this.bagSt));
-          setEffects(this.s, effectsOf(this.bagSt));
-          return true;
-        },
+        server: this.tracked ? shopServer(this.campHost()) : undefined,
       },
       () => {
         this.menu?.destroy();
@@ -1779,62 +1756,35 @@ export class RtBattleScene extends Phaser.Scene {
     );
   }
 
-  /** 拍賣所（V4）：從行商面板進來，離開回到行商。每個動作都由伺服器做，寫回舊 key 後場景重讀行囊與金幣 */
+  /** 據點與營火共用的面板接線（campPanels.ts）：伺服器做完、寫回舊 key 後重讀行囊與錢包 */
+  private campHost(): CampHost {
+    return { stage: this.stageId, persist: () => this.persist(), alive: () => this.scene.isActive(), reload: () => this.reloadBag() };
+  }
+  private reloadBag(): void {
+    const rec = loadRecord(this.stageId);
+    this.bagSt = cleanBag(rec);
+    this.coinBase = coinOf(rec);
+    this.dustBase = walletOf(rec).dust;
+    setGearBonus(this.s, bonusOf(this.bagSt));
+    setSkillMods(this.s, this.allMods(this.bagSt));
+    setEffects(this.s, effectsOf(this.bagSt));
+  }
+
+  /** 拍賣所（V4）／交易（F3）／倉庫（F1）：從行商面板進來，離開回到行商 */
   private openMarket(): void {
     this.persist();
     this.menu?.destroy();
-    const reload = () => {
-      if (!this.scene.isActive()) return;
-      const rec = loadRecord(this.stageId);
-      this.bagSt = cleanBag(rec);
-      this.coinBase = coinOf(rec);
-      this.dustBase = walletOf(rec).dust;
-      setGearBonus(this.s, bonusOf(this.bagSt));
-      setSkillMods(this.s, this.allMods(this.bagSt));
-      setEffects(this.s, effectsOf(this.bagSt));
-    };
-    const wrap = <A extends unknown[]>(f: (...a: A) => Promise<MarketPage | null>) => async (...a: A) => {
-      const r = await f(...a);
-      if (r) reload();
-      return r;
-    };
-    const ops: MarketOps = { view: wrap(marketOps.view), list: wrap(marketOps.list), cancel: wrap(marketOps.cancel), buy: wrap(marketOps.buy), history: marketOps.history };
-    this.menu = openMarketPanel(this, { ops, bag: () => this.bagSt, coin: () => coinOf(loadRecord(this.stageId)), coinBefore: coinOf(loadRecord(this.stageId)) }, () => this.openShop());
+    this.menu = openMarketPanel(this, { ops: marketFor(this.campHost()), bag: () => this.bagSt, coin: () => coinOf(loadRecord(this.stageId)), coinBefore: coinOf(loadRecord(this.stageId)) }, () => this.openShop());
   }
-
-  /** 面對面交易（F3）：從行商面板進來，離開回到行商；每個動作由伺服器做、寫回舊 key 後場景重讀行囊與金幣 */
   private openTrade(): void {
     this.persist();
     this.menu?.destroy();
-    const reload = () => {
-      if (!this.scene.isActive()) return;
-      const rec = loadRecord(this.stageId);
-      this.bagSt = cleanBag(rec);
-      this.coinBase = coinOf(rec);
-      setGearBonus(this.s, bonusOf(this.bagSt));
-    };
-    const ops = Object.fromEntries(Object.entries(tradeOps).map(([k, f]) => [k, async (...a: unknown[]) => {
-      const r = await (f as (...x: unknown[]) => Promise<TradePage | null>)(...a);
-      if (r) reload();
-      return r;
-    }])) as TradeOps;
-    this.menu = openTradePanel(this, ops, () => this.openShop());
+    this.menu = openTradePanel(this, tradeFor(this.campHost()), () => this.openShop());
   }
-
-  /** 帳號共用倉庫（F1，D-302）：從行商面板進來，離開回到行商；放進／拿出由伺服器做、寫回舊 key 後場景重讀行囊 */
   private openWarehouse(): void {
     this.persist();
     this.menu?.destroy();
-    const wrap = (f: (...a: string[]) => Promise<WarehousePage | null>) => async (...a: string[]) => {
-      const r = await f(...a);
-      if (r && this.scene.isActive()) {
-        this.bagSt = cleanBag(loadRecord(this.stageId));
-        setGearBonus(this.s, bonusOf(this.bagSt));
-      }
-      return r;
-    };
-    const ops: WarehouseOps = { view: wrap(warehouseOps.view), put: wrap(warehouseOps.put), take: wrap(warehouseOps.take) };
-    this.menu = openWarehousePanel(this, ops, () => this.openShop());
+    this.menu = openWarehousePanel(this, warehouseFor(this.campHost()), () => this.openShop());
   }
 
   private updateFireBtn(): void {
@@ -1889,80 +1839,15 @@ export class RtBattleScene extends Phaser.Scene {
         if (fromMenu) this.toggleMenu();
         else this.acc = 0;
       },
-      {
-        bw: this.bw,
-        wallet: () => walletOf(loadRecord(this.stageId)),
-        atFire: () => {
-          const p = playerOf(this.s);
-          return (STAGES[this.stageId]?.campfires ?? []).some((c) => Math.hypot(c.x - p.x, c.y - p.y) <= CAMPFIRE_RULES.safeUnits * UNIT);
-        },
-        spend: (d, c) => {
-          const r = spend(loadRecord(this.stageId), d, c);
-          if (!r) return false;
-          saveRecord(this.stageId, r);
-          this.dustBase = walletOf(r).dust;
-          return true;
-        },
-        // V2（D-285）：穿脫、分解送給伺服器（畫面先照舊存檔；伺服器結果不同就以伺服器為準寫回）
-        shadow: !this.tracked
-          ? undefined
-          : (intent, apply) => {
-              this.persist();
-              const before = captureLegacy();
-              apply();
-              void legacyOp(
-                before,
-                ['items', 'wallet'],
-                async (c, me) => {
-                  const itemOf = (uid: string) => {
-                    const it = me.items.find((i) => i.gear.uid === uid);
-                    if (!it) throw new Error('item not synced');
-                    return it.id;
-                  };
-                  if (intent.kind === 'unequip') return c.call('inventory.unequip', { characterId: me.id, slot: intent.slot });
-                  if (intent.kind === 'salvage') return (await c.call('inventory.salvage', { characterId: me.id, itemId: itemOf(intent.uid) })).character;
-                  let v = me;
-                  for (const uid of intent.uids) v = await c.call('inventory.equip', { characterId: me.id, itemId: itemOf(uid) });
-                  return v;
-                },
-                (v) => v,
-              ).then((v) => {
-                if (!v || !this.scene.isActive()) return;
-                // 可能以伺服器為準寫回了 → 場景重讀行囊（沒分歧時讀到的和現在一樣）
-                const rec = loadRecord(this.stageId);
-                this.bagSt = cleanBag(rec);
-                this.dustBase = walletOf(rec).dust;
-                setGearBonus(this.s, bonusOf(this.bagSt));
-                setSkillMods(this.s, this.allMods(this.bagSt));
-                setEffects(this.s, effectsOf(this.bagSt));
-              });
-            },
-        // V2（D-285）：強化的擲骰與扣材料只在伺服器；結果寫回舊 key 後場景重讀行囊（面板關了也一樣）
-        roll: !this.tracked ? undefined : async (g) => {
-          this.persist();
-          const res = await legacyOp(
-            captureLegacy(),
-            ['items', 'wallet'],
-            async (c, me) => {
-              const it = me.items.find((i) => i.gear.uid === g.uid);
-              if (!it) throw new Error('item not synced');
-              return c.call('enhance.do', { characterId: me.id, itemId: it.id });
-            },
-            (r) => r.character,
-            true,
-          );
-          if (!res || !this.scene.isActive()) return null;
-          const rec = loadRecord(this.stageId);
-          this.bagSt = cleanBag(rec);
-          this.dustBase = walletOf(rec).dust;
-          setGearBonus(this.s, bonusOf(this.bagSt));
-          setSkillMods(this.s, this.allMods(this.bagSt));
-          setEffects(this.s, effectsOf(this.bagSt));
-          const it = res.character.items.find((i) => i.gear.uid === g.uid);
-          return { ok: res.ok, gear: (it?.gear as unknown as RtGear | undefined) ?? g };
-        },
-      },
+      this.tracked
+        ? bagCtxFor(this.campHost(), () => this.atFire(), this.bw)
+        : { bw: this.bw, wallet: () => walletOf(loadRecord(this.stageId)), atFire: () => this.atFire(), spend: (d, c) => { const r = spend(loadRecord(this.stageId), d, c); if (!r) return false; saveRecord(this.stageId, r); this.dustBase = walletOf(r).dust; return true; } },
     );
+  }
+
+  private atFire(): boolean {
+    const p = playerOf(this.s);
+    return (STAGES[this.stageId]?.campfires ?? []).some((c) => Math.hypot(c.x - p.x, c.y - p.y) <= CAMPFIRE_RULES.safeUnits * UNIT);
   }
 
   // ---------- 調整按鈕位置（D-088） ----------
