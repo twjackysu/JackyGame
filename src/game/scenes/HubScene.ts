@@ -39,7 +39,14 @@ import { openWeaponPick, weaponChosen } from '../ui/weaponPick';
 /** 等級、行囊、技能點、錢包都存在第一張圖的紀錄裡（D-114 共用） */
 const HOME = WORLD_MAPS[0]!.id;
 /** 走路速度（像素／秒）、靠近多少算「在旁邊」 */
-const WALK = { speed: 380, talkR: 150 } as const;
+const WALK = { speed: 400, talkR: 150 } as const;
+/**
+ * 營地是一張比螢幕大的地圖（D-427，Jacky 12/3「不要全部擠在一個畫面、至少看起來像 2.5D」）：背景圖放到 1440 寬（兩個螢幕寬），
+ * 鏡頭跟著主角捲；越上面（越遠）的人越小、越暗，靠近營火的被火光照暖。營火在背景圖的 48%／28% 處。
+ */
+const YARD = { w: 1440, fire: { u: 0.48, v: 0.28 }, y0: 640, pad: 70 } as const;
+/** 遠近：y 越大（越靠近鏡頭）越大 */
+const persp = (y: number, h: number): number => Phaser.Math.Clamp(0.74 + (0.42 * (y - YARD.y0)) / Math.max(1, h - YARD.y0), 0.7, 1.16);
 
 interface Npc {
   id: string;
@@ -66,8 +73,14 @@ export class HubScene extends Phaser.Scene {
   private talk: Phaser.GameObjects.Container | null = null;
   private keys: Record<string, Phaser.Input.Keyboard.Key> = {};
   private heroAt = { x: GAME_WIDTH / 2, y: 0 };
-  private area = { x0: 40, x1: GAME_WIDTH - 40, y0: 260, y1: GAME_HEIGHT - 220 };
-  private fireY = 300;
+  /** 整個營地（背景＋人）：自己移動當作鏡頭（面板都是畫在螢幕座標上的，不能動主鏡頭） */
+  private world: Phaser.GameObjects.Container | null = null;
+  private actors: Phaser.GameObjects.Container | null = null;
+  private heroShadow: Phaser.GameObjects.Ellipse | null = null;
+  private marks: { n: Npc; t: Phaser.GameObjects.Text }[] = [];
+  private yardH = GAME_HEIGHT;
+  private fire = { x: GAME_WIDTH / 2, y: 300 };
+  private area = { x0: 70, x1: YARD.w - 70, y0: YARD.y0, y1: GAME_HEIGHT };
 
   constructor() {
     super('Hub');
@@ -81,14 +94,18 @@ export class HubScene extends Phaser.Scene {
     this.goal = null;
     this.near = null;
     this.heroAt = { x: GAME_WIDTH / 2, y: 0 };
+    this.actors = null;
+    this.heroShadow = null;
+    this.marks = [];
     playMusic('title');
     const kb = this.input.keyboard;
     if (kb) this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,ENTER') as Record<string, Phaser.Input.Keyboard.Key>;
     // 點地面（或按住拖）＝走過去；點到 NPC 由 NPC 自己處理
     const walkTo = (p: Phaser.Input.Pointer): void => {
       if (this.menu || this.busy || !this.hero) return;
-      if (p.y < this.area.y0 - 80 || p.y > GAME_HEIGHT - 130) return; // 上面的狀態列、下面的按鈕列不算地面
-      this.goal = { x: p.worldX, y: p.worldY };
+      if (p.y < 190 || p.y > GAME_HEIGHT - 130) return; // 上面的狀態列、下面的按鈕列不算地面
+      const w = this.world!;
+      this.goal = { x: Phaser.Math.Clamp(p.x - w.x, this.area.x0, this.area.x1), y: Phaser.Math.Clamp(p.y - w.y, this.area.y0, this.area.y1) };
     };
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (!over.length) walkTo(p);
@@ -128,31 +145,62 @@ export class HubScene extends Phaser.Scene {
     return { stage: HOME, persist: () => {}, alive: () => this.scene.isActive(), reload: () => {} };
   }
 
-  /** 營地背景（程式畫：夜空、石地、營火光；正式圖見 ART_REQUESTS） */
+  /** 營地地面（D-427）：背景圖放大成一張比螢幕大的地圖；遠處罩一層夜霧、營火的光、到處飄的螢火蟲 */
   private drawYard(): void {
+    const w = (this.world = this.add.container(0, 0));
     const g = this.add.graphics();
-    g.fillGradientStyle(0x070912, 0x070912, 0x1a1020, 0x1a1020, 1).fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-    // R-030 營地背景圖：寬度鋪滿、靠上對齊（營火在圖的 48%／27% 處）；沒有圖就程式畫一塊火光照到的地面
-    this.fireY = 300;
-    let fx = GAME_WIDTH / 2;
+    w.add(g);
     if (this.textures.exists('bg_hub_camp')) {
-      const bg = this.add.image(GAME_WIDTH / 2, 0, 'bg_hub_camp').setOrigin(0.5, 0);
-      const sc = Math.max(GAME_WIDTH / bg.width, GAME_HEIGHT / bg.height);
-      bg.setScale(sc).setY(Math.min(0, GAME_HEIGHT - bg.height * sc) / 2).setAlpha(0.9);
-      this.fireY = Math.round(bg.y + bg.height * sc * 0.28);
-      fx = Math.round(GAME_WIDTH / 2 + (bg.width * sc) * (0.48 - 0.5));
-    } else g.fillStyle(0x2a1a12, 0.55).fillEllipse(GAME_WIDTH / 2, this.fireY + 30, 760, 260);
-    this.area = { x0: 50, x1: GAME_WIDTH - 50, y0: this.fireY + 110, y1: GAME_HEIGHT - 230 };
-    const glow = this.add.image(fx, this.fireY, 'glow').setScale(4).setAlpha(0.35).setBlendMode(Phaser.BlendModes.ADD).setTint(0xff9a4a);
-    this.tweens.add({ targets: glow, alpha: 0.5, scale: 4.3, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.add.particles(fx, this.fireY + 30, 'ember', { x: { min: -40, max: 40 }, lifespan: { min: 1200, max: 2600 }, speedY: { min: -90, max: -40 }, speedX: { min: -15, max: 15 }, scale: { start: 0.7, end: 0 }, alpha: { start: 1, end: 0 }, frequency: 120, blendMode: Phaser.BlendModes.ADD, advance: 2000 });
+      const bg = this.add.image(0, 0, 'bg_hub_camp').setOrigin(0, 0);
+      const sc = YARD.w / bg.width;
+      bg.setScale(sc);
+      this.yardH = Math.max(GAME_HEIGHT, Math.round(bg.height * sc));
+      w.add(bg);
+      this.fire = { x: Math.round(YARD.w * YARD.fire.u), y: Math.round(bg.height * sc * YARD.fire.v) };
+    } else {
+      // 沒有圖：一大塊被火光照到的地面（只是讓人看得懂哪裡能走）
+      this.yardH = Math.max(GAME_HEIGHT, 2100);
+      g.fillGradientStyle(0x0c1410, 0x0c1410, 0x1a2418, 0x1a2418, 1).fillRect(0, 0, YARD.w, this.yardH);
+      this.fire = { x: YARD.w / 2, y: 590 };
+    }
+    this.area = { x0: YARD.pad, x1: YARD.w - YARD.pad, y0: YARD.y0, y1: this.yardH - 260 }; // 下面留給按鈕列（鏡頭到底時人不會被擋住）
+    // 遠處（上面）罩一層藍黑的夜霧：越遠越看不清楚＝有縱深
+    const fog = this.add.graphics();
+    fog.fillGradientStyle(0x060812, 0x060812, 0x060812, 0x060812, 0.7, 0.7, 0, 0).fillRect(0, 0, YARD.w, this.fire.y + 120);
+    // 地圖四邊壓暗（走到邊上知道到底了）
+    fog.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0, 0.75, 0.75).fillRect(0, this.yardH - 260, YARD.w, 260);
+    fog.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.6, 0, 0.6, 0).fillRect(0, 0, 140, this.yardH);
+    fog.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0.6, 0, 0.6).fillRect(YARD.w - 140, 0, 140, this.yardH);
+    w.add(fog);
+    const { x: fx, y: fy } = this.fire;
+    const glow = this.add.image(fx, fy, 'glow').setScale(7).setAlpha(0.32).setBlendMode(Phaser.BlendModes.ADD).setTint(0xff9a4a);
+    this.tweens.add({ targets: glow, alpha: 0.46, scale: 7.4, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    w.add(glow);
+    w.add(this.add.particles(fx, fy + 40, 'ember', { x: { min: -50, max: 50 }, lifespan: { min: 1400, max: 3000 }, speedY: { min: -110, max: -50 }, speedX: { min: -20, max: 20 }, scale: { start: 0.8, end: 0 }, alpha: { start: 1, end: 0 }, frequency: 90, blendMode: Phaser.BlendModes.ADD, advance: 2000 }));
+    // 螢火蟲：整張地圖慢慢飄
+    w.add(this.add.particles(0, 0, 'spark', { x: { min: 80, max: YARD.w - 80 }, y: { min: fy, max: this.yardH - 120 }, lifespan: { min: 3000, max: 6000 }, speedX: { min: -14, max: 14 }, speedY: { min: -18, max: 6 }, scale: { start: 0.5, end: 0.1 }, alpha: { start: 0, end: 0.9, ease: 'Sine.easeInOut' }, tint: 0xd8ff9a, frequency: 260, blendMode: Phaser.BlendModes.ADD, advance: 6000 }));
+  }
+
+  /** 火光：離營火越近越暖、越遠越冷（2.5D 的光源） */
+  private lit(x: number, y: number): number {
+    const d = Phaser.Math.Clamp(Math.hypot(x - this.fire.x, (y - this.fire.y) * 1.4) / 900, 0, 1);
+    const c = Phaser.Display.Color.Interpolate.ColorWithColor(Phaser.Display.Color.ValueToColor(0xffe2c0), Phaser.Display.Color.ValueToColor(0x8a94b8), 100, Math.round(d * 100));
+    return Phaser.Display.Color.GetColor(c.r, c.g, c.b);
   }
 
   /** 整個營地（面板關掉、換武器後重畫：狀態字要更新） */
   private paint(): void {
     this.board?.destroy();
+    this.actors?.destroy();
     const cx = GAME_WIDTH / 2;
-    const root = (this.board = this.add.container(0, 0));
+    // 上面一條漸層壓暗（狀態字看得清楚）、下面一條（按鈕列）
+    const root = (this.board = this.add.container(0, 0).setDepth(100));
+    const shade = this.add.graphics();
+    shade.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.75, 0.75, 0, 0).fillRect(0, 0, GAME_WIDTH, 230);
+    shade.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0, 0.7, 0.7).fillRect(0, GAME_HEIGHT - 240, GAME_WIDTH, 240);
+    root.add(shade);
+    const actors = (this.actors = this.add.container(0, 0));
+    this.world!.add(actors);
     const rec = loadRecord(HOME);
     const lv = this.level;
     const w = loadWeapon();
@@ -189,23 +237,33 @@ export class HubScene extends Phaser.Scene {
       { id: 'arena', seal: '鬥', color: 0xff7a6a, name: t('hub.npc.arena'), desc: t('hub.npc.arenaDesc'), open: () => this.go(() => this.scene.start('Pvp')) },
       { id: 'codex', seal: '鑑', color: 0xffb35a, name: t('hub.npc.codex'), desc: t('hub.npc.codexDesc', { n: owned.length, max: UNIQUE_IDS.length, mem: loadMemories().length, memMax: MEMORIES.length }), open: () => this.openLibrary('codex') },
     ];
-    // 站位：營火兩側一排（行商、鐵匠），隊長在火前，下面三排；排的間距跟著螢幕高度
+    // 站位（地圖座標，D-427）：行商、鐵匠在營火兩側的帳篷前，隊長在火前；往下走才會看到其他人，最遠的兩個在地圖最下面
     const { y0, y1 } = this.area;
-    const rows = [y0 - 70, y0 + 60, y0 + 60 + (y1 - y0 - 60) * 0.34, y0 + 60 + (y1 - y0 - 60) * 0.67, y1];
-    const spots: [number, number][] = [[130, rows[0]!], [590, rows[0]!], [360, rows[1]!], [130, rows[2]!], [590, rows[2]!], [120, rows[3]!], [360, rows[3]!], [600, rows[3]!], [170, rows[4]!], [550, rows[4]!]];
+    const fx = this.fire.x;
+    const at = (f: number): number => Math.round(y0 + (y1 - y0) * f);
+    const spots: [number, number][] = [[fx - 300, at(0.05)], [fx + 320, at(0.07)], [fx, at(0.16)], [230, at(0.33)], [YARD.w - 230, at(0.33)], [330, at(0.62)], [fx, at(0.52)], [YARD.w - 330, at(0.62)], [260, at(0.93)], [YARD.w - 260, at(0.93)]];
     this.npcs = npcs;
     npcs.forEach((n, i) => {
       [n.x, n.y] = spots[i]!;
-      root.add(this.npcFigure(n));
+      actors.add(this.npcFigure(n));
     });
-    // 主角：第一次站在隊長和下一排中間；面板關掉重畫時留在原地
-    if (!this.heroAt.y) this.heroAt = { x: GAME_WIDTH / 2, y: Math.round(rows[1]! + (rows[2]! - rows[1]!) * 0.62) };
+    // 主角：第一次站在隊長前面；面板關掉重畫時留在原地
+    if (!this.heroAt.y) this.heroAt = { x: fx, y: at(0.27) };
     const hk = heroKey(w, (k) => this.textures.exists(k));
+    this.heroShadow = this.add.ellipse(this.heroAt.x, this.heroAt.y, 90, 26, 0x000000, 0.45);
+    actors.add(this.heroShadow);
     this.hero = this.add.image(this.heroAt.x, this.heroAt.y, hk).setOrigin(0.5, 0.92);
-    this.hero.setScale(150 / this.hero.height).setDepth(this.heroAt.y);
-    root.add(this.hero);
+    actors.add(this.hero);
+    this.placeHero();
     this.talk = null;
     this.near = null;
+    // 畫面外的 NPC 有事（!、▲、+點數）：畫面邊上一個小箭頭指過去
+    this.marks = npcs.filter((n) => n.badge).map((n) => {
+      const m = this.add.text(0, 0, '', { fontFamily: UI_FONT, fontSize: '20px', fontStyle: '700', color: '#1a0f08', backgroundColor: '#ffd27a' }).setOrigin(0.5).setPadding(10, 4, 10, 4).setVisible(false);
+      root.add(m);
+      return { n, t: m };
+    });
+    this.follow(1);
     if (first) root.add(this.add.text(GAME_WIDTH / 2, 200, t('hub.walkHint'), { fontFamily: UI_FONT, fontSize: '21px', color: '#e8dcc0', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setDepth(5000));
 
     // 最下面一排：角色、設定、回標題
@@ -225,6 +283,40 @@ export class HubScene extends Phaser.Scene {
     });
     small(cx + 220, t('hub.toTitle'), () => this.go(() => this.scene.start('Title')));
     root.sort('depth');
+    actors.sort('depth');
+  }
+
+  /** 主角的大小、影子、火光跟著位置走 */
+  private placeHero(): void {
+    const h = this.hero!;
+    const s = persp(h.y, this.yardH);
+    h.setScale((150 * s) / h.height).setDepth(h.y).setTint(this.lit(h.x, h.y));
+    this.heroShadow?.setPosition(h.x, h.y + 2).setScale(s).setDepth(h.y - 1);
+  }
+
+  /** 鏡頭跟著主角（移動整個營地容器）；k＝這一幀追上多少（1＝直接到位） */
+  private follow(k: number): void {
+    const w = this.world;
+    const h = this.hero;
+    if (!w || !h) return;
+    const tx = -Phaser.Math.Clamp(h.x - GAME_WIDTH / 2, 0, YARD.w - GAME_WIDTH);
+    const ty = -Phaser.Math.Clamp(h.y - GAME_HEIGHT * 0.56, 0, this.yardH - GAME_HEIGHT);
+    w.x += (tx - w.x) * k;
+    w.y += (ty - w.y) * k;
+    // 畫面外有事的 NPC：邊上的箭頭
+    const top = 230;
+    const bot = GAME_HEIGHT - 250;
+    for (const { n, t: m } of this.marks) {
+      const sx = n.x! + w.x;
+      const sy = n.y! - 60 + w.y;
+      const off = sx < 20 || sx > GAME_WIDTH - 20 || sy < top || sy > bot;
+      m.setVisible(off);
+      if (!off) continue;
+      const ax = Phaser.Math.Clamp(sx, 70, GAME_WIDTH - 70);
+      const ay = Phaser.Math.Clamp(sy, top, bot);
+      const arrow = sx < 20 ? '◀' : sx > GAME_WIDTH - 20 ? '▶' : sy < top ? '▲' : '▼';
+      m.setText(arrow === '◀' || arrow === '▲' ? `${arrow} ${n.name} ${n.badge}` : `${n.name} ${n.badge} ${arrow}`).setPosition(ax, ay);
+    }
   }
 
   /** NPC 的圓章：有立繪（R-031～，`npc_hub_<id>`）就放立繪頭像，沒有就寫一個字 */
@@ -253,20 +345,37 @@ export class HubScene extends Phaser.Scene {
 
   /** 站著的 NPC：腳下影子、立繪圓章（或一個字）、頭上名字牌；點本人＝走過去打開 */
   private npcFigure(n: Npc): Phaser.GameObjects.Container {
-    const c = this.add.container(n.x!, n.y!).setDepth(n.y!);
+    const s = persp(n.y!, this.yardH);
+    const c = this.add.container(n.x!, n.y!).setDepth(n.y!).setScale(s);
     const sh = this.add.graphics();
-    sh.fillStyle(0x000000, 0.4).fillEllipse(0, 6, 110, 30);
+    sh.fillStyle(0x000000, 0.45).fillEllipse(0, 6, 120, 32);
     c.add(sh);
-    c.add(this.seal(0, -52, n.seal, n.color, 52, n.id));
-    const tag = this.add.text(0, -122, n.name, { fontFamily: UI_FONT, fontSize: '23px', fontStyle: '700', color: '#ffffff', backgroundColor: 'rgba(10,6,8,0.75)' }).setOrigin(0.5).setPadding(10, 3, 10, 3);
+    // 全身立繪（`npc_body_<id>`，ART_REQUESTS R-034～）到了就站在地上；還沒到就先用頭像圓章（D-427）
+    const body = `npc_body_${n.id}`;
+    let head = -122;
+    if (this.textures.exists(body)) {
+      const im = this.add.image(0, 8, body).setOrigin(0.5, 1);
+      im.setScale(230 / im.height).setTint(this.lit(n.x!, n.y!));
+      if (n.x! > this.fire.x) im.setFlipX(true); // 面向營火
+      // 呼吸：只拉高一點點（腳不動）
+      this.tweens.add({ targets: im, scaleY: im.scaleY * 1.015, duration: 1400 + ((n.x! * 7) % 600), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      c.add(im);
+      head = -250;
+    } else {
+      const seal = this.seal(0, -60, n.seal, n.color, 56, n.id);
+      for (const o of seal.list) if (o instanceof Phaser.GameObjects.Image) o.setTint(this.lit(n.x!, n.y!));
+      this.tweens.add({ targets: seal, y: -64, duration: 1300 + ((n.x! * 7) % 600), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      c.add(seal);
+    }
+    const tag = this.add.text(0, head, n.name, { fontFamily: UI_FONT, fontSize: '23px', fontStyle: '700', color: '#ffffff', backgroundColor: 'rgba(10,6,8,0.75)' }).setOrigin(0.5).setPadding(10, 3, 10, 3);
     n.tag = tag;
     c.add(tag);
-    if (n.badge === '!') c.add(this.bang(0, -170));
-    else if (n.badge) c.add(this.add.text(48, -96, n.badge, { fontFamily: UI_FONT, fontSize: '20px', fontStyle: '700', color: '#0a1a0e', backgroundColor: '#8affb0' }).setOrigin(0.5).setPadding(8, 2, 8, 2));
-    c.setSize(130, 160).setInteractive(new Phaser.Geom.Rectangle(-65, -130, 130, 160), Phaser.Geom.Rectangle.Contains);
+    if (n.badge === '!') c.add(this.bang(0, head - 48));
+    else if (n.badge) c.add(this.add.text(58, head + 26, n.badge, { fontFamily: UI_FONT, fontSize: '20px', fontStyle: '700', color: '#0a1a0e', backgroundColor: '#8affb0' }).setOrigin(0.5).setPadding(8, 2, 8, 2));
+    c.setSize(140, -head + 20).setInteractive(new Phaser.Geom.Rectangle(-70, head, 140, -head + 20), Phaser.Geom.Rectangle.Contains);
     c.on('pointerdown', () => {
       if (this.menu || this.busy) return;
-      this.goal = { x: n.x!, y: n.y! + 70, npc: n };
+      this.goal = { x: n.x!, y: n.y! + 70 * s, npc: n };
     });
     return c;
   }
@@ -291,13 +400,23 @@ export class HubScene extends Phaser.Scene {
     const stepPx = (WALK.speed * Math.min(dms, 50)) / 1000;
     if (d > 0.5) {
       const m = this.goal && !(kx || ky) ? Math.min(stepPx, d) : stepPx;
-      h.x = Phaser.Math.Clamp(h.x + (dx / d) * m, this.area.x0, this.area.x1);
-      h.y = Phaser.Math.Clamp(h.y + (dy / d) * m, this.area.y0 - 40, this.area.y1 + 70);
+      // 往上（遠）走得慢一點：看起來是在往畫面裡走
+      const vy = (dy / d) * m * persp(h.y, this.yardH);
+      let nx = Phaser.Math.Clamp(h.x + (dx / d) * m, this.area.x0, this.area.x1);
+      let ny = Phaser.Math.Clamp(h.y + vy, this.area.y0, this.area.y1);
+      // 營火不能踩進去：推到火堆外圈
+      const fdx = nx - this.fire.x;
+      const fdy = (ny - (this.fire.y + 60)) * 1.8;
+      const fd = Math.hypot(fdx, fdy);
+      if (fd < 130) [nx, ny] = [this.fire.x + (fdx / (fd || 1)) * 130, this.fire.y + 60 + ((fdy || 1) / (fd || 1)) * (130 / 1.8)];
+      h.x = nx;
+      h.y = ny;
       if (Math.abs(dx) > 2) h.setFlipX(dx > 0);
-      h.setDepth(h.y);
-      this.board?.sort('depth'); // 走到 NPC 後面就被擋住（容器裡照 depth 排）
+      this.placeHero();
+      this.actors?.sort('depth'); // 走到 NPC 後面就被擋住（容器裡照 depth 排）
       h.setAngle(Math.sin(this.time.now / 70) * 4);
     } else h.setAngle(0);
+    this.follow(Math.min(1, dms / 140));
     this.heroAt = { x: h.x, y: h.y };
     // 走到點過的 NPC 旁邊：直接打開
     if (this.goal?.npc && Math.hypot(this.goal.x - h.x, this.goal.y - h.y) < 6) {
@@ -312,7 +431,7 @@ export class HubScene extends Phaser.Scene {
     let best: Npc | null = null;
     let bd: number = WALK.talkR;
     for (const n of this.npcs) {
-      const dd = Math.hypot(n.x! - h.x, n.y! + 50 - h.y);
+      const dd = Math.hypot(n.x! - h.x, (n.y! + 50 * persp(n.y!, this.yardH) - h.y) * 1.3);
       if (dd < bd) [best, bd] = [n, dd];
     }
     if (best !== this.near) {
@@ -347,7 +466,10 @@ export class HubScene extends Phaser.Scene {
     SFX.confirm();
     fn();
     // 面板開著時把營地藏起來（面板是半透明的，底下的卡片會透出來）；關掉時 paint() 重畫
-    if (this.menu) this.board?.setVisible(false);
+    if (this.menu) {
+      this.board?.setVisible(false);
+      this.actors?.setVisible(false);
+    }
   }
 
   private go(fn: () => void): void {
