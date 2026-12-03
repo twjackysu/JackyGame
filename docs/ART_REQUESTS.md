@@ -40,6 +40,18 @@
 ## 需求清單（待產）
 - R-022 幼狼（上面的範例）：12/2 測試產過 2 張（`E:\Comfy-Desktop\ComfyUI-Shared\output\jackygame\test_0000{1,2}_.png`），還沒挑、還沒匯入。
 
+### R1 據點（12/3 加；備援＝程式畫的夜空＋營火光、NPC 是圓章裡一個字）
+- 共用 NPC 風格句：`anime gacha game character bust portrait, head and shoulders, thick dark clean outline, cel shading, vibrant colors, warm campfire rim light, centered, plain flat white background`；Negative＝共用＋`full body, multiple people, weapon pointing at viewer`
+- **R-030　營地背景 `bg_hub_camp`**（`HubScene` 整張背景，會壓暗到 55%）
+  - Positive：`night fantasy adventurers camp in a forest clearing, a big campfire in the center, a few canvas tents and wooden stalls with lanterns around it, starry sky, top-down three-quarter view, no people, anime mobile game background art, soft painterly cel shading, warm orange light against deep blue night`
+  - Negative：`realistic, photo, 3d render, text, watermark, logo, people, character, blurry, lowres`
+  - 尺寸：832×1216（直式）。驗收：營火在畫面上方三分之一（遠征隊長卡片底下）；下半部比較暗、單純，疊上兩欄卡片字還清楚。
+- **R-031　遠征隊長 `npc_hub_captain`**：`a veteran expedition captain, middle-aged woman with short silver hair and a scar on her cheek, leather coat with a fur collar, holding a rolled map, confident smile, ` ＋NPC 風格句。驗收：縮到 100px 圓圈裡看得出臉。
+- **R-032　行商 `npc_hub_shop`**：`a cheerful traveling merchant, plump young man with a wide-brimmed hat and round glasses, big backpack full of goods, holding a gold coin, ` ＋NPC 風格句。
+- **R-033　鐵匠 `npc_hub_smith`**：`a sturdy blacksmith, bearded dwarf-like man with braided red beard, leather apron, soot on cheeks, holding a hammer over shoulder, ` ＋NPC 風格句。
+- 其他 NPC（技能導師 `npc_hub_skill`、拍賣所 `npc_hub_market`、交易 `npc_hub_trade`、倉庫 `npc_hub_vault`、競技場 `npc_hub_arena`、圖書館員 `npc_hub_codex`）：前三張風格對了再排，檔名照這個規則。
+- 匯入：`import-art.mjs` 認得 `bg_`、`npc_` 開頭；放進 `public/art/` 後 `HubScene` 會自動換上（沒有就用備援）。
+
 ## 已完成（prompt 見 git 歷史）
 | 編號 | 工具 | 檔名 | 用在 |
 |---|---|---|---|
