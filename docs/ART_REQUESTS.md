@@ -40,6 +40,8 @@
 ## 需求清單（待產）
 - 據點其他 NPC（技能導師 `npc_hub_skill`、拍賣所 `npc_hub_market`、交易 `npc_hub_trade`、倉庫 `npc_hub_vault`、競技場 `npc_hub_arena`、圖書館員 `npc_hub_codex`）：R-031～033 的風格確定了，可以排（Positive＝角色描述＋NPC 風格句：`anime gacha game character bust portrait, head and shoulders, thick dark clean outline, cel shading, vibrant colors, warm campfire rim light, centered, plain flat white background`；Negative＝共用＋`full body, multiple people, weapon pointing at viewer`）。
 
+- 據點 NPC 現在站在營火四周（D-422），頭像就是他們的「身體」：上面六個 NPC 的頭像排了就會自動換上（`npc_hub_<id>`，沒有圖時寫一個字）。
+
 ### 產圖筆記（12/3）
 - NPC 頭像：rembg（isnet-anime）去背 → 從頭頂往下裁正方形（約 75% 寬）→ 圓形遮罩、圓內墊暗棕底 → 256×256 WebP。`seal()` 直接把整張縮進圓章，所以圖本身就要是圓的。
 - 怪物：rembg 去背 → 翻成朝右 → 高 360 px WebP。
