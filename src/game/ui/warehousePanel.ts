@@ -101,7 +101,7 @@ export function openWarehousePanel(scene: Phaser.Scene, ops: WarehouseOps, onClo
     root.removeAll(true);
     const items: Phaser.GameObjects.GameObject[] = [scene.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x06080c, 0.96).setInteractive()];
     items.push(scene.add.text(0, -585, '倉庫', { fontFamily: TITLE_FONT, fontSize: '44px', color: '#ffd27a' }).setOrigin(0.5));
-    items.push(scene.add.text(0, -538, '同一個帳號的角色都拿得到・換角色在標題「角色」', { fontFamily: UI_FONT, fontSize: '18px', color: '#a8b8d0' }).setOrigin(0.5));
+    items.push(scene.add.text(0, -538, '同一個帳號的角色都拿得到・換角色在據點下方「角色」', { fontFamily: UI_FONT, fontSize: '18px', color: '#a8b8d0' }).setOrigin(0.5));
     if (!data) items.push(scene.add.text(0, -200, error ? '倉庫暫時打不開\n等一下再試' : '打開倉庫…', { fontFamily: UI_FONT, fontSize: '26px', color: '#8890a8', align: 'center', lineSpacing: 8 }).setOrigin(0.5));
     else {
       const wh = data.warehouse.items;

@@ -37,6 +37,7 @@ export class BootScene extends Phaser.Scene {
     const q = new URLSearchParams(window.location.search);
     if (q.get('scene') === 'RtBattle') this.scene.start('RtBattle');
     else if (q.get('scene') === 'Pvp') this.scene.start('Pvp');
+    else if (q.get('scene') === 'Hub') this.scene.start('Hub');
     else this.scene.start('Title');
   }
 

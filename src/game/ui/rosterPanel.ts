@@ -84,7 +84,7 @@ export function openRoster(scene: Phaser.Scene, depth = 900): Promise<boolean> {
       out.push(card);
       if (!c) {
         if (creating === slot) {
-          out.push(scene.add.text(GAME_WIDTH / 2, y - 44, '選一把武器（之後也可以在標題換）', { fontFamily: UI_FONT, fontSize: '22px', color: '#c0c6e0' }).setOrigin(0.5));
+          out.push(scene.add.text(GAME_WIDTH / 2, y - 44, '選一把武器（之後也可以在據點的武器架換）', { fontFamily: UI_FONT, fontSize: '22px', color: '#c0c6e0' }).setOrigin(0.5));
           (['sword', 'bow', 'staff'] as const).forEach((w, i) =>
             out.push(
               btn(170 + i * 190, y + 20, 170, WEAPON_NAME[w], WEAPON_LOOK[w], () =>
