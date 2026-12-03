@@ -24,6 +24,8 @@ const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
  */
 /** 強化與分解需要的外部資訊（材料錢包、是否在營火旁） */
 export interface BagCtx {
+  /** 據點的鐵匠（D-423，Jacky 12/3「強化單獨一個 tab、裝備一個 tab」）：上面兩個分頁，從哪一頁開始 */
+  tab?: 'equip' | 'enhance';
   wallet: () => { dust: number; crystal: number };
   atFire: () => boolean;
   /** 花材料（負數＝得到）；不夠回 false */
@@ -48,6 +50,8 @@ export function openRtBagPanel(scene: Phaser.Scene, start: BagState, stats: () =
   let confirmDrop = '';
   /** 等伺服器回強化結果（連點不重送） */
   let rolling = false;
+  /** 分頁（只有 ctx.tab 有給才有；戰鬥裡的行囊照舊一頁） */
+  let tab = ctx?.tab;
   const root = scene.add.container(GAME_WIDTH / 2, GAME_HEIGHT / 2).setDepth(960);
   // 第 106 輪（D-254）：強化結果字／火花放在場景上（depth 990～995，不在 root 裡）——點完「強化！」馬上按「完成」，
   // 從 ☰ 開的行囊會立刻回到 ☰，「強化成功！+3」還浮在暫停選單上 1.4 秒 → 面板關掉就一起收掉
@@ -128,7 +132,23 @@ export function openRtBagPanel(scene: Phaser.Scene, start: BagState, stats: () =
   function render(): void {
     root.removeAll(true);
     const items: Phaser.GameObjects.GameObject[] = [scene.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.93).setInteractive()];
-    items.push(scene.add.text(0, -580, '行囊', { fontFamily: TITLE_FONT, fontSize: '44px', color: '#ffd27a' }).setOrigin(0.5));
+    if (tab) {
+      // 分頁：裝備（換上／卸下／分解）｜強化（只顯示強化）
+      (['equip', 'enhance'] as const).forEach((k, i) => {
+        const on = tab === k;
+        const b = scene.add.text(-110 + i * 220, -580, t(`bag.tab.${k}`), { fontFamily: TITLE_FONT, fontSize: on ? '40px' : '32px', color: on ? '#1a0f08' : '#e8dcc0', backgroundColor: on ? '#ffd27a' : '#2a2014' }).setOrigin(0.5).setPadding(26, 6, 26, 6).setInteractive({ useHandCursor: true });
+        b.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
+          ev.stopPropagation();
+          if (tab === k) return;
+          SFX.uiTap();
+          tab = k;
+          confirmEnh = false;
+          confirmDrop = '';
+          render();
+        });
+        items.push(b);
+      });
+    } else items.push(scene.add.text(0, -580, '行囊', { fontFamily: TITLE_FONT, fontSize: '44px', color: '#ffd27a' }).setOrigin(0.5));
     items.push(scene.add.text(0, -528, stats(), { fontFamily: UI_FONT, fontSize: '22px', color: '#e8dcc0' }).setOrigin(0.5));
     // 身上 6 格（3×2）
     GEAR_SLOTS.forEach((slot, i) => {
@@ -209,12 +229,14 @@ export function openRtBagPanel(scene: Phaser.Scene, start: BagState, stats: () =
     out.push(lines);
     // 第 50 輪：比較／強化／按鈕跟著數值行數往上收（以前固定 y，普通裝只有 1 行時中間空一大塊；行商第 49 輪已改）
     const cmpY = Math.max(-150, -226 + lines.height + 44);
-    const btnY = cmpY + (ctx ? ((g.enh ?? 0) >= ENH_MAX ? 160 : 190) : 90);
+    const enhOn = !!ctx && tab !== 'equip';
+    const equipOn = tab !== 'enhance';
+    const btnY = cmpY + (enhOn ? ((g.enh ?? 0) >= ENH_MAX ? 160 : 190) : 90);
     const cardBottom = btnY + 50;
     out.splice(1, 0, scene.add.rectangle(0, (-340 + cardBottom) / 2, 600, cardBottom + 340, 0x120c06, 0.97).setStrokeStyle(4, col, 1));
     // 強化（D-092）：營火旁才能強化；+5 以內必成，之後有成功率，失敗只扣材料
     const overlay: Phaser.GameObjects.GameObject[] = [];
-    if (ctx) {
+    if (ctx && enhOn) {
       const enh = g.enh ?? 0;
       if (enh >= ENH_MAX) out.push(scene.add.text(0, cmpY + 75, `已強化到 +${ENH_MAX}（最高）`, { fontFamily: UI_FONT, fontSize: '22px', color: '#ffd27a' }).setOrigin(0.5));
       else {
@@ -323,8 +345,11 @@ export function openRtBagPanel(scene: Phaser.Scene, start: BagState, stats: () =
     const cmpT = scene.add.text(0, cmpY, cmp, { fontFamily: UI_FONT, fontSize: '22px', color: worn ? '#c8d0f0' : better ? '#7dffb0' : '#ff9a8a', wordWrap: { width: 560 }, align: 'center' }).setOrigin(0.5);
     // 第 62 輪：長名字換行會剩「±0」一個人在第二行、貼到強化說明 → 改寫「換掉身上的」
     if (cmpT.height > 40 && !worn && st.equip[g.slot]) cmpT.setText(`換掉身上的：${d('atk', '攻擊')}・${d('hp', 'HP')}・${d('def', '防禦')}`);
-    out.push(cmpT);
-    if (worn) {
+    if (equipOn) out.push(cmpT);
+    else cmpT.destroy();
+    if (!equipOn) {
+      /* 強化頁：不出換上／卸下／分解 */
+    } else if (worn) {
       out.push(btn(-120, btnY, '卸下', () => {
         if (st.bag.length >= BAG_MAX) return;
         const before = bonusOf(st);
@@ -360,7 +385,7 @@ export function openRtBagPanel(scene: Phaser.Scene, start: BagState, stats: () =
       if (armed) drop.setBackgroundColor('#a8281a');
       out.push(drop);
     }
-    out.push(btn(worn ? 120 : 200, btnY, '返回', () => {
+    out.push(btn(!equipOn ? 0 : worn ? 120 : 200, btnY, '返回', () => {
       detail = null;
       confirmDrop = '';
       confirmEnh = false;

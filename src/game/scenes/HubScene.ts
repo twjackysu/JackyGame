@@ -25,6 +25,7 @@ import { WORLD_MAPS, worldMap } from '../worldMaps';
 import { playPrologue, prologueSeen } from '../ui/finale';
 import { buildMemoryBook } from '../ui/memoryBook';
 import { openCodexPanel } from '../ui/codexPanel';
+import { openBestiaryPanel } from '../ui/bestiaryPanel';
 import { openMarketPanel } from '../ui/marketPanel';
 import { openRoster } from '../ui/rosterPanel';
 import { openRtBagPanel } from '../ui/rtBagPanel';
@@ -186,13 +187,12 @@ export class HubScene extends Phaser.Scene {
       { id: 'trade', seal: '交', color: 0x8ae0c0, name: t('hub.npc.trade'), desc: t('hub.npc.tradeDesc'), open: () => this.openTrade() },
       { id: 'vault', seal: '倉', color: 0xb8c0d0, name: t('hub.npc.vault'), desc: t('hub.npc.vaultDesc'), open: () => this.openVault() },
       { id: 'arena', seal: '鬥', color: 0xff7a6a, name: t('hub.npc.arena'), desc: t('hub.npc.arenaDesc'), open: () => this.go(() => this.scene.start('Pvp')) },
-      { id: 'codex', seal: '鑑', color: 0xffb35a, name: t('hub.npc.codex'), desc: t('codex.menu', { n: owned.length, max: UNIQUE_IDS.length }), open: () => this.openCodex() },
-      { id: 'memory', seal: '憶', color: 0xd8ccff, name: t('hub.npc.memory'), desc: `${loadMemories().length}/${MEMORIES.length}`, open: () => this.openMemory() },
+      { id: 'codex', seal: '鑑', color: 0xffb35a, name: t('hub.npc.codex'), desc: t('hub.npc.codexDesc', { n: owned.length, max: UNIQUE_IDS.length, mem: loadMemories().length, memMax: MEMORIES.length }), open: () => this.openLibrary('codex') },
     ];
     // 站位：營火兩側一排（行商、鐵匠），隊長在火前，下面三排；排的間距跟著螢幕高度
     const { y0, y1 } = this.area;
     const rows = [y0 - 70, y0 + 60, y0 + 60 + (y1 - y0 - 60) * 0.34, y0 + 60 + (y1 - y0 - 60) * 0.67, y1];
-    const spots: [number, number][] = [[130, rows[0]!], [590, rows[0]!], [360, rows[1]!], [130, rows[2]!], [590, rows[2]!], [120, rows[3]!], [360, rows[3]!], [600, rows[3]!], [120, rows[4]!], [360, rows[4]!], [600, rows[4]!]];
+    const spots: [number, number][] = [[130, rows[0]!], [590, rows[0]!], [360, rows[1]!], [130, rows[2]!], [590, rows[2]!], [120, rows[3]!], [360, rows[3]!], [600, rows[3]!], [170, rows[4]!], [550, rows[4]!]];
     this.npcs = npcs;
     npcs.forEach((n, i) => {
       [n.x, n.y] = spots[i]!;
@@ -402,7 +402,7 @@ export class HubScene extends Phaser.Scene {
       },
       (s) => saveBag(HOME, s),
       this.closed,
-      bagCtxFor(this.host(), () => true),
+      { ...bagCtxFor(this.host(), () => true), tab: 'equip' },
     );
   }
   private openSkills(): void {
@@ -416,11 +416,29 @@ export class HubScene extends Phaser.Scene {
       },
     });
   }
-  private openCodex(): void {
-    this.menu = openCodexPanel(this, loadWeapon(), this.uniqueOwned(), this.region(), this.closed);
-  }
-  private openMemory(): void {
-    this.menu = buildMemoryBook(this, this.closed);
+  /**
+   * 圖書館（D-423，Jacky 12/3「圖書館應該要分類」）：上面三個分頁——效果圖鑑／怪物／前世的記憶；
+   * 每頁是原本的面板（往下讓出 LIB_PAD 給分頁列），換頁＝關掉重開那一頁。
+   */
+  private openLibrary(tab: 'codex' | 'beast' | 'memory'): void {
+    const PAD = 64;
+    const root = this.add.container(0, 0).setDepth(1850);
+    const page = tab === 'codex' ? openCodexPanel(this, loadWeapon(), this.uniqueOwned(), this.region(), this.closed, PAD) : tab === 'beast' ? openBestiaryPanel(this, this.closed, PAD) : buildMemoryBook(this, this.closed, PAD);
+    root.add(page);
+    (['codex', 'beast', 'memory'] as const).forEach((k, i) => {
+      const on = k === tab;
+      const b = this.add.text(GAME_WIDTH / 2 + (i - 1) * 230, 40, t(`lib.tab.${k}`), { fontFamily: UI_FONT, fontSize: '26px', fontStyle: '700', color: on ? '#1a0f08' : '#e8dcc0', backgroundColor: on ? '#ffd27a' : '#2a2014' }).setOrigin(0.5).setPadding(20, 8, 20, 8).setInteractive({ useHandCursor: true });
+      b.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
+        ev.stopPropagation();
+        if (on) return;
+        SFX.uiTap();
+        root.destroy();
+        this.menu = null;
+        this.openLibrary(k);
+      });
+      root.add(b);
+    });
+    this.menu = root;
   }
   private openRosterPanel(): void {
     this.busy = true;

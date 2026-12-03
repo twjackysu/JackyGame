@@ -8,11 +8,11 @@ import { loadMemories, MEMORIES, memoriesOf } from '../memories';
 import { mapOpen } from '../rtRecord';
 import { WORLD_MAPS } from '../worldMaps';
 
-export function buildMemoryBook(scene: Phaser.Scene, onBack: () => void): Phaser.GameObjects.Container {
+export function buildMemoryBook(scene: Phaser.Scene, onBack: () => void, pad = 0): Phaser.GameObjects.Container {
   const have = loadMemories();
   const H2 = GAME_HEIGHT / 2;
   const items: Phaser.GameObjects.GameObject[] = [scene.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x0a0614, 0.92).setInteractive()];
-  const top = -H2 + 100;
+  const top = -H2 + 100 + pad; // pad＝上面留給圖書館分頁
   items.push(scene.add.text(0, top, `✦ 前世的記憶　${have.length}/${MEMORIES.length}`, { fontFamily: TITLE_FONT, fontSize: '40px', color: '#d8b0ff' }).setOrigin(0.5));
   const all = have.length >= MEMORIES.length;
   // 第 67 輪：全部想起來之後副標換成收尾的一句（以前 12/12 還在教「走過去就會想起來」）

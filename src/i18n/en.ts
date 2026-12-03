@@ -125,7 +125,6 @@ export const en: Partial<Record<MessageKey, string>> = {
   'hub.npc.arena': 'Arena',
   'hub.npc.arenaDesc': 'Duels & ladder',
   'hub.npc.codex': 'Librarian',
-  'hub.npc.memory': 'Memories',
   'hub.roster': 'Character',
   'hub.settings': 'Settings',
   'hub.toTitle': 'Title',

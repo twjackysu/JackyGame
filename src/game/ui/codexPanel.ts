@@ -15,17 +15,17 @@ import { WORLD_MAPS } from '../worldMaps';
 
 const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 
-export function openCodexPanel(scene: Phaser.Scene, weapon: WeaponKind, owned: readonly string[], stageId: string, onClose: () => void): Phaser.GameObjects.Container {
+export function openCodexPanel(scene: Phaser.Scene, weapon: WeaponKind, owned: readonly string[], stageId: string, onClose: () => void, pad = 0): Phaser.GameObjects.Container {
   const cx = GAME_WIDTH / 2;
   const root = scene.add.container(0, 0).setDepth(1850);
   const shade = scene.add.rectangle(cx, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x06040a, 0.94).setInteractive();
   root.add(shade);
   // 長螢幕把每列拉高、字跟著放大（16:9 是 95、19.5:9 是 116）
-  const ROW = Math.max(90, Math.min(116, Math.floor((GAME_HEIGHT - 330) / UNIQUE_IDS.length)));
+  const ROW = Math.max(86, Math.min(116, Math.floor((GAME_HEIGHT - 330 - pad) / UNIQUE_IDS.length))); // pad＝上面留給圖書館分頁
   const f = (n: number): string => `${Math.round((n * ROW) / 94)}px`;
   const k = ROW / 94;
   const total = UNIQUE_IDS.length * ROW;
-  const top = Math.max(150, Math.round(GAME_HEIGHT / 2 - total / 2 - 30));
+  const top = Math.max(150 + pad, Math.round(GAME_HEIGHT / 2 - total / 2 - 30 + pad / 2));
   const got = UNIQUE_IDS.filter((id) => owned.includes(id)).length;
   root.add(scene.add.text(cx, top - 92, t('codex.title', { n: got, max: UNIQUE_IDS.length }), { fontFamily: TITLE_FONT, fontSize: '44px', color: hex(UNIQUE_COLOR), stroke: '#2a1404', strokeThickness: 7 }).setOrigin(0.5));
   root.add(scene.add.text(cx, top - 40, t('codex.sub'), { fontFamily: UI_FONT, fontSize: '20px', color: '#e8dcc0' }).setOrigin(0.5));
