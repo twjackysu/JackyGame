@@ -164,6 +164,8 @@ export const zhTW = {
   'run.pickSub': '選一個——這一趟有效（回據點就歸零）',
   'run.intro': '遠征開始！怪會從四周冒出來\n打倒牠們升級、學技能，5 分鐘後狼王登場',
   'run.locked': '未學',
+  'run.newBest': '新紀錄！最快過關',
+  'run.newLv': '新紀錄！本局等級最高',
   'run.again': '再出發一次',
   'run.toHub': '回據點',
   'menu.toHub': '回據點',

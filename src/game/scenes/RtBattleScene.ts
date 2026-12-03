@@ -70,7 +70,7 @@ import { captureLegacy, legacyOp } from '../../client/legacyOps';
 import { characterCache } from '../../client/characterCache';
 import { BOUNTY_LABEL, bountyBoardText, stageEnemyIds } from '../rt/BountyBoard';
 import type { BountyDoneView, LootDropView } from '../../net/views';
-import { EMPTY_SNAP, FURY_UNLOCK, cleanBag, fmtSec, furyUnlocked, loadRecord, nightUnlocked, mergeRun, recordBoss, saveRecord, spend, mapOpen, nextGoal, levelTip, bossKillsOf, frontierAfter, returnIntro, nightIntro, walletOf, type RtRecord, type RunSnap } from '../rtRecord';
+import { EMPTY_SNAP, FURY_UNLOCK, cleanBag, fmtSec, furyUnlocked, loadRecord, nightUnlocked, mergeRun, recordBoss, recordRun, saveRecord, spend, mapOpen, nextGoal, levelTip, bossKillsOf, frontierAfter, returnIntro, nightIntro, walletOf, type RtRecord, type RunSnap } from '../rtRecord';
 import { bossSlainFlashPeak, levelUpFlash, levelUpPillar } from '../fx/levelUp';
 import { showShieldText } from '../fx/shieldText';
 import { TITLE_FONT, UI_FONT, ceilingZone, fadeOutThen, fxOffTop, setFxCeiling, bannerBusy, bigText, captionStyle, clearBattleTexts, dangerVignette, floatNumber, hitSparks, pinBanner, reserveBanner, setBannerAvoid, shockRing, softFlash, sparks, ultFlash } from '../fx/feel';
@@ -1189,11 +1189,12 @@ export class RtBattleScene extends Phaser.Scene {
     return { kills: summarize(s).kills, coin: s.loot?.gold ?? 0, dust: s.loot?.dust ?? 0, crystal: s.loot?.crystal ?? 0, chests: [...(s.chestsOpened ?? [])], sec: s.tick / TICKS_PER_SEC };
   }
   /** 把這場新增的擊殺、材料、寶箱、時間寫進紀錄（每 10 秒、離開、結束時） */
-  private persist(): void {
+  private persist(also?: (rec: RtRecord) => RtRecord): void {
     if (!this.tracked || !this.s) return;
     const now = this.snap();
     const base = loadRecord(this.stageId);
-    const rec = mergeRun(base, this.saved, now);
+    let rec = mergeRun(base, this.saved, now);
+    if (also) rec = also(rec); // 遠征結束：順便寫遠征紀錄（同一次存檔）
     if (import.meta.env.VITE_SERVER_URL) {
       // 線上版（第 148 輪，NEXT #2）：錢包、等級是伺服器的（舊 key 只是快取，loot.claim 回來時寫回）；
       // 本機撿的金幣／粉塵／結晶、本機算的經驗不算進去——以前會暫時多算到下一次寫回，行商面板看到的錢比伺服器多
@@ -5965,11 +5966,12 @@ export class RtBattleScene extends Phaser.Scene {
   /** 遠征結束：結果（過關／Boss 逃走／倒下）、這趟的本局等級與戰利品；回據點或再出發 */
   private finishRun(): void {
     this.ended = true;
-    this.persist();
     const s = this.s;
     const run = s.run!;
     const r = summarize(s);
     const win = run.result === 'clear';
+    const rr = recordRun(loadRecord(this.stageId), this.stageId, { sec: s.tick / TICKS_PER_SEC, lv: run.level, clear: win });
+    this.persist((rec) => ({ ...rec, runRec: rr.rec.runRec }));
     const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0).setDepth(75).setScrollFactor(0);
     this.tweens.add({ targets: dim, fillAlpha: 0.6, duration: 500 });
     this.add.rectangle(GAME_WIDTH / 2, 600, 600, 460, 0x120c06, 0.94).setStrokeStyle(3, win ? 0xffd27a : 0x8a5050, 0.9).setDepth(78).setScrollFactor(0);
@@ -5978,6 +5980,7 @@ export class RtBattleScene extends Phaser.Scene {
     const head = win ? tr('run.clear') : run.result === 'escaped' ? tr('run.escaped') : tr('run.down');
     bigText(this, GAME_WIDTH / 2, 430, head, win ? '#ffd27a' : '#ff8a8a', 60, -1);
     const lines = tr('run.result', { time: `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, lv: run.level, kills: r.kills, coin: s.loot?.gold ?? 0, dust: s.loot?.dust ?? 0, crystal: s.loot?.crystal ?? 0, gear: s.gearGot?.length ?? 0 });
+    if (rr.best || rr.lvBest) bigText(this, GAME_WIDTH / 2, 488, tr(rr.best ? 'run.newBest' : 'run.newLv'), '#7dffb0', 30, -1);
     this.add.text(GAME_WIDTH / 2, 560, lines, { fontFamily: UI_FONT, fontSize: '25px', color: '#ffffff', stroke: '#000', strokeThickness: 5, align: 'center', lineSpacing: 10 }).setOrigin(0.5).setDepth(80).setScrollFactor(0);
     const mk = (y: number, label: string, fn: () => void): void => {
       const b = this.add.text(GAME_WIDTH / 2, y, label, { fontFamily: UI_FONT, fontSize: '30px', fontStyle: '700', color: '#ffffff', backgroundColor: '#3a2a14' }).setOrigin(0.5).setPadding(30, 12, 30, 12).setDepth(80).setScrollFactor(0).setInteractive({ useHandCursor: true });

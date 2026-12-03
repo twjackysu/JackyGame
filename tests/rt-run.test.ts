@@ -114,3 +114,20 @@ describe('遠征的牌不出用不到的', () => {
     }
   });
 });
+
+describe('遠征紀錄（畫面層的紀錄）', () => {
+  it('過關才算最快；本局等級輸贏都算；第一次不算破紀錄', async () => {
+    const { recordRun } = await import('../src/game/rtRecord');
+    const a = recordRun({}, 'mistwood', { sec: 400, lv: 18, clear: false });
+    expect(a.rec.runRec?.mistwood).toEqual({ lv: 18 });
+    expect(a.lvBest).toBe(false);
+    const b = recordRun(a.rec, 'mistwood', { sec: 380.4, lv: 20, clear: true });
+    expect(b.rec.runRec?.mistwood).toEqual({ best: 380, lv: 20 });
+    expect(b.best).toBe(false);
+    expect(b.lvBest).toBe(true);
+    const c = recordRun(b.rec, 'mistwood', { sec: 350, lv: 15, clear: true });
+    expect(c.best).toBe(true);
+    expect(c.rec.runRec?.mistwood?.lv).toBe(20);
+    expect(recordRun(c.rec, 'thornvale', { sec: 1, lv: 2, clear: false }).rec.runRec?.mistwood?.best).toBe(350);
+  });
+});

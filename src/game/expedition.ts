@@ -48,9 +48,11 @@ export function expeditionCards(prog: Readonly<Record<string, MapProgress>>, lev
     // 第 101 輪（D-249）的規則照舊：只有「下一張」要開放的圖寫名字，更後面的寫「？？？」
     const hidden = !p.open && lockedShown;
     if (!p.open) lockedShown = true;
+    const rr = p.rec.runRec?.[m.id];
+    const run = rr ? [rr.best ? `遠征最快 ${fmtSec(rr.best)}` : '', `本局最高 Lv${rr.lv}`].filter(Boolean).join('・') : '';
     const best = !kills
-      ? ''
-      : [`討伐 ${kills} 次`, p.rec.bestBossSec ? `最快 ${fmtSec(p.rec.bestBossSec)}` : '', p.rec.furyKills ? `暴怒 ${p.rec.furyKills} 次` : '', nightUnlocked(p.rec) ? '深夜已開' : ''].filter(Boolean).join('・');
+      ? run
+      : [run, `討伐 ${kills} 次`, p.rec.bestBossSec ? `最快 ${fmtSec(p.rec.bestBossSec)}` : '', p.rec.furyKills ? `暴怒 ${p.rec.furyKills} 次` : '', nightUnlocked(p.rec) ? '深夜已開' : ''].filter(Boolean).join('・');
     return {
       id: m.id,
       name: hidden ? '？？？' : m.name,

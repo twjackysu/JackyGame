@@ -11,6 +11,8 @@ export interface RtRecord {
   firstAt?: number;
   /** 最快討伐（從進森林開始算，秒） */
   bestBossSec?: number;
+  /** 遠征（R2，D-421）：每張圖的最快過關（秒）、最高本局等級（只在本機顯示用；存在共用紀錄裡、用地圖 id 分） */
+  runRec?: Record<string, { best?: number; lv: number }>;
   /** 上次休息的營火（第 89 輪，D-230）：下次進這張圖（不是走光門來的）就從這裡出發 */
   fire?: string;
   /** 累計擊殺 */
@@ -111,6 +113,23 @@ export function recordBoss(rec: RtRecord, sec: number | null, at: number, fury =
   return { rec: out, first, best };
 }
 
+/** 遠征結束（R2，D-421）：過關才算最快時間；本局等級不管輸贏都算最高。best＝破了舊紀錄（第一次不算破紀錄） */
+export function recordRun(rec: RtRecord, map: string, r: { sec: number; lv: number; clear: boolean }): { rec: RtRecord; best: boolean; lvBest: boolean } {
+  const old = rec.runRec?.[map];
+  const cur: { best?: number; lv: number } = { ...(old ?? { lv: 0 }) };
+  let best = false;
+  let lvBest = false;
+  if (r.clear && (old?.best === undefined || r.sec < old.best)) {
+    cur.best = Math.round(r.sec);
+    best = old?.best !== undefined;
+  }
+  if (r.lv > cur.lv) {
+    lvBest = !!old;
+    cur.lv = r.lv;
+  }
+  return { rec: { ...rec, runRec: { ...(rec.runRec ?? {}), [map]: cur } }, best, lvBest };
+}
+
 /** 暴怒狼王解鎖條件（D-099）：Lv8 以上或狼王討伐 3 次。
  * 第 100 輪（D-247）：都要先打倒這張圖的 Boss 一次——以前 Lv8 就算，第一次走進燼紅裂谷（建議 Lv10）、星隕高原時
  * 連岩王／守望者的面都沒見過，☰ 已經有「岩王暴怒：關」可以打開（第一次就打暴怒版），荊棘谷升到 Lv8 也跳「解鎖：狼后暴怒！」。 */
@@ -164,6 +183,12 @@ export function sanitizeRecord(raw: unknown): RtRecord {
   for (const k of NUM_KEYS) if (out[k] !== undefined && !okNum(out[k])) delete out[k];
   if (okNum(out.level)) out.level = Math.max(1, Math.floor(out.level));
   for (const k of BOOL_KEYS) if (out[k] !== undefined && typeof out[k] !== 'boolean') delete out[k];
+  // 遠征紀錄（D-421）：壞掉的整個丟掉（只是顯示用）
+  if (out.runRec !== undefined) {
+    const rr = out.runRec as Record<string, { best?: unknown; lv?: unknown }> | null;
+    const ok = !!rr && typeof rr === 'object' && !Array.isArray(rr) && Object.values(rr).every((v) => !!v && okNum(v.lv) && (v.best === undefined || okNum(v.best)));
+    if (!ok) delete out.runRec;
+  }
   if (out.fire !== undefined && typeof out.fire !== 'string') delete out.fire;
   if (out.chests !== undefined) {
     if (Array.isArray(out.chests)) out.chests = out.chests.filter((c) => typeof c === 'string');
