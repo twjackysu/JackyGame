@@ -55,8 +55,12 @@ export const cardText = (id: string): string => {
   return c ? `${AFFIX_NAME[c.stat]} +${c.value}${c.stat.endsWith('Pct') ? '%' : ''}` : '';
 };
 
-/** 掉落機率（%）：小怪 0.2、精英 1、Boss 2；帶詞綴的精英、深夜再 ×1.5（R3 起步值，Bot 量過再調） */
-export const CARD_DROP_PCT: Record<CardRole, number> = { minion: 0.2, elite: 1, boss: 2 };
+/**
+ * 掉落機率（%）：小怪 1、精英 4、Boss 10；帶詞綴的精英、深夜再 ×1.5。
+ * Bot 量（D-431）：遠征的小怪每 4 隻才擲一次戰利品，起步值（0.2／1／2）一趟只掉 0.15 張、四十分鐘才一張；
+ * 調成一趟約一張（重複的卡也有用：每件裝備都能插）。
+ */
+export const CARD_DROP_PCT: Record<CardRole, number> = { minion: 1, elite: 4, boss: 10 };
 export function cardDropPct(defId: string, o: { night?: boolean; affix?: boolean; hidden?: boolean } = {}): number {
   const c = CARDS[defId];
   if (!c) return 0;

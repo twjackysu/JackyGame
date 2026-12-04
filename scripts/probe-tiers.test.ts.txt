@@ -1,0 +1,38 @@
+// R3：遠征一趟的品質分布與卡片掉落（複製成 tests/ 底下的 .test.ts、PROBE=1 執行）
+import { it } from 'vitest';
+import { STAGES } from '../src/core/battle/rt/data';
+import { createBattle, step } from '../src/core/battle/rt/engine';
+import { makeMistwoodStage } from '../src/core/battle/rt/maps/mistwood';
+import { makeThornvaleStage } from '../src/core/battle/rt/maps/thornvale';
+import { makeEmberriftStage } from '../src/core/battle/rt/maps/emberrift';
+import { makeStarfallStage } from '../src/core/battle/rt/maps/starfall';
+import { BOT_PROFILES, PlayerBot } from '../src/core/battle/rt/sim';
+import { AUTO_SKILL_IDS } from '../src/core/battle/rt/auto';
+import { TICKS_PER_SEC } from '../src/core/battle/rt/types';
+import { genGear } from '../src/core/battle/rt/gear';
+import { cardOfDrop } from '../src/core/battle/rt/loot';
+it.skipIf(!process.env.PROBE)('probe tiers', () => {
+  const maps = [['mistwood', makeMistwoodStage, 3], ['thornvale', makeThornvaleStage, 8], ['emberrift', makeEmberriftStage, 12], ['starfall', makeStarfallStage, 16]] as const;
+  for (const [id, mk, lv] of maps) {
+    STAGES[id] ??= mk();
+    const tiers = [0, 0, 0, 0, 0, 0];
+    const cards: string[] = [];
+    let runs = 0, cleared = 0, kills = 0;
+    for (const weapon of [undefined, 'bow', 'staff'] as const) for (const seed of [1, 2, 3, 4]) {
+      const s = createBattle({ stageId: id, seed, weapon, run: true, autoSkills: AUTO_SKILL_IDS, level: lv });
+      const bot = new PlayerBot({ ...BOT_PROFILES.normal, ult: true, potionAtPct: 35 }, 'n');
+      runs++;
+      while (s.outcome === 'running' && s.tick < 480 * TICKS_PER_SEC) {
+        step(s, bot.decide(s));
+        for (const e of s.events) {
+          if (e.type === 'drop' && e.kind === 'gear') tiers[genGear(seed * 7 + e.item, e.rarity ?? 1, e.amount, { uniquePct: e.uq, region: id }).rarity]++;
+          if (e.type === 'drop' && e.kind === 'card') cards.push(cardOfDrop(e.amount)!);
+          if (e.type === 'death' && e.id !== 1) kills++;
+        }
+        s.events.length = 0;
+      }
+      if (s.outcome === 'victory') cleared++;
+    }
+    console.log(`${id} Lv${lv}：${runs} 趟（過關 ${cleared}）擊殺/趟 ${Math.round(kills / runs)}；裝備/趟 ${((tiers.reduce((a, b) => a + b, 0)) / runs).toFixed(1)}：普通 ${tiers[1]} 優良 ${tiers[2]} 稀有 ${tiers[3]} 史詩 ${tiers[4]} 傳說 ${tiers[5]}；卡片 ${cards.length}（${cards.join(',')}）`);
+  }
+}, 900000);
