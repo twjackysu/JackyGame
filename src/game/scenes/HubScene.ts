@@ -7,6 +7,7 @@ import { playMusic } from '../../audio/music';
 import { characterCache } from '../../client/characterCache';
 import { loadRoster } from '../../client/roster';
 import { UNIQUE_IDS } from '../../core/battle/rt/gear';
+import { cleanCards } from '../../core/battle/rt/cards';
 import { t } from '../../i18n';
 import { clickBackButton, setBackHandler } from '../backButton';
 import { bagCtxFor, marketFor, saveBag, saveSkills, shopCtxFor, tradeFor, warehouseFor, type CampHost } from '../campPanels';
@@ -485,6 +486,13 @@ export class HubScene extends Phaser.Scene {
     this.paint();
   };
 
+  /** 收過的卡（R3）：收藏裡的＋插在行囊與身上裝備的 */
+  private cardsOwned(): Set<string> {
+    const rec = loadRecord(HOME);
+    const st = cleanBag(rec);
+    return new Set([...Object.keys(cleanCards(rec.cards)), ...[...st.bag, ...Object.values(st.equip)].flatMap((g) => g?.cards ?? [])]);
+  }
+
   private uniqueOwned(): string[] {
     const st = cleanBag(loadRecord(HOME));
     const have = [...st.bag, ...Object.values(st.equip)].map((g) => g?.unique);
@@ -545,7 +553,7 @@ export class HubScene extends Phaser.Scene {
   private openLibrary(tab: 'codex' | 'beast' | 'memory'): void {
     const PAD = 64;
     const root = this.add.container(0, 0).setDepth(1850);
-    const page = tab === 'codex' ? openCodexPanel(this, loadWeapon(), this.uniqueOwned(), this.region(), this.closed, PAD) : tab === 'beast' ? openBestiaryPanel(this, this.closed, PAD) : buildMemoryBook(this, this.closed, PAD);
+    const page = tab === 'codex' ? openCodexPanel(this, loadWeapon(), this.uniqueOwned(), this.region(), this.closed, PAD) : tab === 'beast' ? openBestiaryPanel(this, this.closed, PAD, this.cardsOwned()) : buildMemoryBook(this, this.closed, PAD);
     root.add(page);
     (['codex', 'beast', 'memory'] as const).forEach((k, i) => {
       const on = k === tab;
