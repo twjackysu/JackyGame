@@ -3,7 +3,7 @@ import { t } from '../../i18n';
 import Phaser from 'phaser';
 import { gearName, gearTitleW, skillNames } from '../weapon';
 import { SFX } from '../../audio/sfx';
-import { SLOT_NAME, gearLines, gearColor, gearTierName, type RtGear } from '../../core/battle/rt/gear';
+import { SLOT_NAME, gearLines, gearColor, gearTier, gearTierName, type RtGear } from '../../core/battle/rt/gear';
 import { gearIcon } from '../fx/gearIcons';
 import { BAG_MAX, bonusOf, equipWith, isUpgrade, weakestSlot, type BagState } from '../rtBag';
 import { walletOf, type RtRecord } from '../rtRecord';
@@ -95,7 +95,7 @@ export function openRtShopPanel(scene: Phaser.Scene, ctx: ShopCtx, onClose: () =
       SFX.uiTap();
       fn();
     });
-    const out: Phaser.GameObjects.GameObject[] = [bg, ...gearIcon(scene, -317 + h * 0.4, y, g.slot, g.rarity, h * 0.78, !!g.unique)];
+    const out: Phaser.GameObjects.GameObject[] = [bg, ...gearIcon(scene, -317 + h * 0.4, y, g.slot, gearTier(g), h * 0.78, !!g.unique)];
     out.push(scene.add.text(-310 + h * 0.85, y, `${mark}${label}`, { fontFamily: UI_FONT, fontSize: '21px', color: hex(col) }).setOrigin(0, 0.5));
     out.push(scene.add.text(310, y, right, { fontFamily: UI_FONT, fontSize: '22px', fontStyle: '700', color: rightCol }).setOrigin(1, 0.5));
     return out;
@@ -276,7 +276,7 @@ export function openRtShopPanel(scene: Phaser.Scene, ctx: ShopCtx, onClose: () =
     const st = ctx.bag();
     const col = gearColor(g);
     const out: Phaser.GameObjects.GameObject[] = [scene.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.5).setInteractive()];
-    out.push(...gearIcon(scene, -240, -290, g.slot, g.rarity, 72, !!g.unique));
+    out.push(...gearIcon(scene, -240, -290, g.slot, gearTier(g), 72, !!g.unique));
     out.push(scene.add.text(0, -290, gearTitleW(g), { fontFamily: TITLE_FONT, fontSize: '34px', color: hex(col) }).setOrigin(0.5));
     out.push(scene.add.text(0, -245, `${gearTierName(g)}・${SLOT_NAME[g.slot]}・物品等級 ${g.ilvl}`, { fontFamily: UI_FONT, fontSize: '22px', color: '#c8d0f0' }).setOrigin(0.5));
     // 第 48 輪：從上面往下排，5 行以上的稀有裝不再壓到副標

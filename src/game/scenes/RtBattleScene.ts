@@ -8,7 +8,7 @@ import { HUD_BAR, dangerPulse, fillW, hpColor, lagStep } from '../rt/hudBars';
 import { SFX } from '../../audio/sfx';
 import { SKILLS, STAGES } from '../../core/battle/rt/data';
 import { activeHazards, inHazard, attacksOf, chosenVariants, createBattle, setAutoSkills, enemiesOf, isSolidAt, playerDef, playerOf, setBossFury, setEffects, setGearBonus, LAIR_GRACE_TICKS, setSkillMods, setSkillVariants, skillDef, skillShape, step, ventLeft, xpToNext } from '../../core/battle/rt/engine';
-import { RARITY_COLOR, UNIQUE_COLOR, UNIQUE_IDS, genGear, type RtGear } from '../../core/battle/rt/gear';
+import { RARITY_COLOR, UNIQUE_COLOR, UNIQUE_IDS, genGear, gearColor, gearTier, type Rarity, type RtGear } from '../../core/battle/rt/gear';
 import { uniquePoolOf } from '../../core/battle/rt/loot';
 import { openCodexPanel } from '../ui/codexPanel';
 import { bonusOf, isUpgrade, openRtBagPanel, type BagState } from '../ui/rtBagPanel';
@@ -1470,8 +1470,8 @@ export class RtBattleScene extends Phaser.Scene {
       const it = characterCache.get()?.items.find((x) => x.id === d.itemId);
       const g = it?.gear as RtGear | undefined;
       if (!g) return;
-      const r = (d.rarity ?? 1) as 1 | 2 | 3;
-      const col = `#${(g.unique ? UNIQUE_COLOR : RARITY_COLOR[r]).toString(16).padStart(6, '0')}`;
+      const r = gearTier(g);
+      const col = `#${gearColor(g).toString(16).padStart(6, '0')}`;
       this.time.delayedCall(i * 300, () => (g.unique ? this.announceUnique(g) : floatNumber(this, this.sx(p.x), this.sy(p.y) - 110, gearName(g), { color: col, size: r >= 3 ? 30 : 24 })));
     });
     this.announceBounty(done, defId);
@@ -1530,7 +1530,7 @@ export class RtBattleScene extends Phaser.Scene {
   private salvageQ = { n: 0, dust: 0, name: '' };
 
   /** 這一場第 itemId 件掉落的實際裝備（種子＝這一趟＋掉落序號，掉在地上時和撿起來時算出來是同一件） */
-  private gearFor(itemId: number, rarity: 1 | 2 | 3, ilvl: number, uq: number): RtGear {
+  private gearFor(itemId: number, rarity: Rarity, ilvl: number, uq: number): RtGear {
     return genGear((Math.imul(this.runSalt, 31) + itemId * 2246822519) >>> 0, rarity, ilvl, { night: !!this.s.night, region: this.stageId, uniquePct: uq, uniquePool: uniquePoolOf(this.stageId) });
   }
   /** 地上哪幾件是獨特裝備（P3-b：掉下來就看得出來；線上版由伺服器擲，地上看不出來） */
@@ -1579,7 +1579,7 @@ export class RtBattleScene extends Phaser.Scene {
     this.time.delayedCall(2600, () => this.tipSoon('jg_tip_unique', tr('unique.tip'), css));
   }
 
-  private gotGear(itemId: number, rarity: 1 | 2 | 3, ilvl: number, uq = 0): void {
+  private gotGear(itemId: number, rarity: Rarity, ilvl: number, uq = 0): void {
     if (!this.tracked) return;
     // 線上版（第 147 輪）：裝備由伺服器擲（loot.claim），本機擲的不放進行囊；伺服器的回來時 onlineSynced 公告
     if (import.meta.env.VITE_SERVER_URL) return;
@@ -1590,7 +1590,7 @@ export class RtBattleScene extends Phaser.Scene {
     const r = addWithAutoSalvage(this.bagSt, g);
     if (!r) {
       floatNumber(this, this.sx(p.x), this.sy(p.y) - 110, '行囊滿了！（☰ → 行囊整理）', { color: '#ff9a8a', size: 24 });
-      this.tipOnce('jg_tip_bagfull', '行囊滿了，裝備撿不起來！\n☰ → 行囊：把用不到的精良／稀有分解換粉塵', '#ff9a8a');
+      this.tipOnce('jg_tip_bagfull', '行囊滿了，裝備撿不起來！\n☰ → 行囊：把用不到的優良／稀有分解換粉塵', '#ff9a8a');
       return;
     }
     this.bagSt = r.st;
@@ -1616,9 +1616,10 @@ export class RtBattleScene extends Phaser.Scene {
     }
     // 第 66 輪：真的放進行囊才教「去換上」（以前行囊滿撿不起來，5 秒後還說「撿到裝備了！」）
     this.time.delayedCall(900, () => this.tipSoon('jg_tip_gear', '撿到裝備了！☰「行囊」或營火旁可以換上', '#9fe8a0'));
-    const col = `#${(g.unique ? UNIQUE_COLOR : RARITY_COLOR[rarity]).toString(16).padStart(6, '0')}`;
+    const col = `#${gearColor(g).toString(16).padStart(6, '0')}`;
     // 撿到的裝備圖示從主角頭上飄起來（D-101）
-    const icon = this.add.container(this.sx(p.x), this.sy(p.y) - 70, gearIcon(this, 0, 0, g.slot, rarity, rarity >= 3 ? 64 : 48, !!g.unique)).setDepth(70);
+    const tier = gearTier(g);
+    const icon = this.add.container(this.sx(p.x), this.sy(p.y) - 70, gearIcon(this, 0, 0, g.slot, tier, tier >= 3 ? 64 : 48, !!g.unique)).setDepth(70);
     this.tweens.add({ targets: icon, y: icon.y - 90, duration: 900, ease: 'Cubic.Out' });
     this.tweens.add({ targets: icon, alpha: 0, delay: 700, duration: 400, onComplete: () => icon.destroy(true) });
     if (g.unique) this.announceUnique(g);

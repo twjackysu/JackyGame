@@ -1,7 +1,7 @@
 // 營火行商（D-116）：用金幣自由買賣裝備與材料。純資料函式（有測試），畫面在 src/game/ui/rtShopPanel.ts。
 // 第 141 輪（Q3）從 src/game/rtShop.ts 搬到 core/meta：伺服器 handler（src/server/handlers/shop.ts）用同一份規則。
 // 金幣以前只是統計數字；現在 = 撿到的累計 − 花掉的（spent.coin，賣出記成負的花費），和粉塵／結晶同一套帳。
-import { GEAR_SLOTS, genGear, type GearSlot, type Rarity, type RtGear } from '../battle/rt/gear';
+import { GEAR_SLOTS, genGear, gearTier, type GearSlot, type Rarity, type RtGear } from '../battle/rt/gear';
 
 /** 行商規則用到的紀錄欄位（第一期 src/game/rtRecord.ts 的 RtRecord 結構上相容） */
 export interface ShopRec {
@@ -23,11 +23,11 @@ export function spendCoin<R extends ShopRec>(rec: R, n: number): (R & ShopRec) |
   return { ...rec, spent: { ...rec.spent, coin: (rec.spent?.coin ?? 0) + Math.round(n) } };
 }
 
-const SELL_BASE: Record<Rarity, number> = { 1: 8, 2: 25, 3: 70 };
+const SELL_BASE: Record<Rarity, number> = { 1: 8, 2: 25, 3: 70, 4: 120, 5: 180 };
 
 /** 賣給行商的價格（稀有度、物品等級、強化越高越貴；深夜裝備 +30%） */
 export function sellPrice(g: RtGear): number {
-  return Math.round(SELL_BASE[g.rarity] * (1 + g.ilvl * 0.2) * (1 + (g.enh ?? 0) * 0.2) * (g.night ? 1.3 : 1));
+  return Math.round(SELL_BASE[gearTier(g)] * (1 + g.ilvl * 0.2) * (1 + (g.enh ?? 0) * 0.2) * (g.night ? 1.3 : 1));
 }
 
 /** 跟行商買的價格＝賣價 × 4（刷 30 分鐘約 1500 金：大約買得起一件稀有＋兩件精良） */

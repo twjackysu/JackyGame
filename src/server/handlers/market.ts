@@ -2,7 +2,7 @@
 // 上架費、手續費、物品換主人、帳本都在同一個資料庫交易裡由伺服器做；任何一步失敗整筆回滾。
 // 綁定的物品不能上架；不能買自己帳號的掛單（左手換右手走面對面交易）；過期的掛單買不到，賣家看「我的掛單」時退回行囊。
 import { BAG_MAX } from '../../core/meta/bag';
-import { GEAR_SLOTS } from '../../core/battle/rt/gear';
+import { GEAR_SLOTS, gearTier } from '../../core/battle/rt/gear';
 import { HISTORY_N, LISTING_MS, MARKET_PAGE, MAX_OPEN_LISTINGS, REF_COMBOS_MAX, REF_MIN_SALES, listFee, priceStats, refKey, saleFee, sellerGets, validPrice } from '../../core/meta/market';
 import { ApiError } from '../../net/protocol';
 import type { ListingView } from '../../net/views';
@@ -43,7 +43,7 @@ export const marketHandlers: Pick<HandlerTable, 'market.list' | 'market.cancel' 
     const id = ctx.ids.next('mkt');
     await ctx.r.wallets.apply(inv.c.id, 'coin', -listFee(price), 'market.listFee', id);
     const now = ctx.clock.now();
-    const l: ListingRow = { id, sellerAccountId: ctx.accountId, sellerCharacterId: inv.c.id, sellerName: inv.c.name, itemId: row.id, price, status: 'open', slot: g.slot, rarity: g.rarity, ilvl: g.ilvl, gear: row.gear, createdAt: now, expiresAt: now + LISTING_MS, version: 0 };
+    const l: ListingRow = { id, sellerAccountId: ctx.accountId, sellerCharacterId: inv.c.id, sellerName: inv.c.name, itemId: row.id, price, status: 'open', slot: g.slot, rarity: gearTier(g), ilvl: g.ilvl, gear: row.gear, createdAt: now, expiresAt: now + LISTING_MS, version: 0 };
     await ctx.r.items.save({ ...row, location: `market:${id}`, pos: 0 });
     await ctx.r.listings.save(l);
     await ctx.r.audit.add({ accountId: ctx.accountId, action: 'market.list', detail: JSON.stringify({ listing: id, item: row.id, price }), at: now });

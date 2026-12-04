@@ -3,7 +3,7 @@
 // 所有動作都交給伺服器（marketOps）；畫面只負責顯示，價格規則（上架費、手續費）讀 core/meta/market 只拿來「顯示」。
 import Phaser from 'phaser';
 import { SFX } from '../../audio/sfx';
-import { GEAR_SLOTS, SLOT_NAME, gearLines, isGear, gearColor, gearTierName, type GearSlot, type RtGear } from '../../core/battle/rt/gear';
+import { GEAR_SLOTS, SLOT_NAME, gearLines, isGear, gearColor, gearTier, gearTierName, type GearSlot, type RtGear } from '../../core/battle/rt/gear';
 import { MARKET_FEE_PCT, MARKET_PAGE, PRICE_MAX, bargainPct, listFee, priceStats, refKey, sellerGets } from '../../core/meta/market';
 import { buyPrice, sellPrice } from '../../core/meta/shop';
 import type { ListingView } from '../../net/views';
@@ -137,7 +137,7 @@ export function openMarketPanel(scene: Phaser.Scene, ctx: MarketCtx, onClose: ()
     });
     return [
       bg,
-      ...gearIcon(scene, -292, y, g.slot, g.rarity, h * 0.78, !!g.unique),
+      ...gearIcon(scene, -292, y, g.slot, gearTier(g), h * 0.78, !!g.unique),
       scene.add.text(-255, y - 12, label, { fontFamily: UI_FONT, fontSize: '20px', color: hex(col) }).setOrigin(0, 0.5),
       scene.add.text(-255, y + 15, sub2, { fontFamily: UI_FONT, fontSize: '15px', color: '#a89880' }).setOrigin(0, 0.5),
       scene.add.text(310, y, right, { fontFamily: UI_FONT, fontSize: '21px', fontStyle: '700', color: rightCol }).setOrigin(1, 0.5),
@@ -197,7 +197,7 @@ export function openMarketPanel(scene: Phaser.Scene, ctx: MarketCtx, onClose: ()
       if (!g) return;
       const up = isUpgrade(st, g);
       // 比最近成交便宜 10% 以上：副標加「便宜 N%」（第 154 輪，D-333；行情是伺服器給的中位數）
-      const cheap = l.mine ? 0 : bargainPct(l.price, d.refs?.[refKey(g.slot, g.rarity)]);
+      const cheap = l.mine ? 0 : bargainPct(l.price, d.refs?.[refKey(g.slot, gearTier(g))]);
       items.push(...row(-325 + i * 70, g, `${up ? '▲ ' : ''}【${SLOT_NAME[g.slot]}】${gearTitleW(g)}`, `${l.mine ? '你的掛單' : `賣家 ${l.sellerName}`}・物品等級 ${g.ilvl}${cheap ? `・▼便宜 ${cheap}%` : ''}`, `${l.price} 金`, l.mine ? '#a8b8d0' : coin >= l.price ? '#ffe08a' : '#ff8a7a', () => {
         detail = { kind: 'listing', l };
         render();
@@ -244,7 +244,7 @@ export function openMarketPanel(scene: Phaser.Scene, ctx: MarketCtx, onClose: ()
   /** 卡片底：圖示、名字、數值 */
   function gearHead(out: Phaser.GameObjects.GameObject[], g: RtGear): number {
     const col = gearColor(g);
-    out.push(...gearIcon(scene, -240, -290, g.slot, g.rarity, 72, !!g.unique));
+    out.push(...gearIcon(scene, -240, -290, g.slot, gearTier(g), 72, !!g.unique));
     out.push(scene.add.text(0, -290, gearTitleW(g), { fontFamily: TITLE_FONT, fontSize: '32px', color: hex(col) }).setOrigin(0.5));
     out.push(scene.add.text(0, -248, `${gearTierName(g)}・${SLOT_NAME[g.slot]}・物品等級 ${g.ilvl}`, { fontFamily: UI_FONT, fontSize: '21px', color: '#c8d0f0' }).setOrigin(0.5));
     const gl = gearLines(g, skillNames());
@@ -267,7 +267,7 @@ export function openMarketPanel(scene: Phaser.Scene, ctx: MarketCtx, onClose: ()
     let y = gearHead(out, g) + 40;
     out.push(scene.add.text(0, y, l.mine ? `你的掛單・${hoursLeft(l)}` : `賣家 ${l.sellerName}・行商賣這種貨約 ${buyPrice(g)} 金`, { fontFamily: UI_FONT, fontSize: '19px', color: '#a8b8d0' }).setOrigin(0.5));
     // 最近成交行情（第 154 輪，D-333）：逛逛那頁伺服器帶回的中位數；比行情便宜就寫便宜幾 %
-    const ref = data?.refs?.[refKey(g.slot, g.rarity)];
+    const ref = data?.refs?.[refKey(g.slot, gearTier(g))];
     if (ref) {
       const cheap = l.mine ? 0 : bargainPct(l.price, ref);
       out.push(scene.add.text(0, (y += 32), `最近成交中位數 ${ref} 金${cheap ? `・這筆便宜 ${cheap}%` : l.price > ref ? '・這筆開得比行情高' : ''}`, { fontFamily: UI_FONT, fontSize: '19px', color: cheap ? '#7dffb0' : '#c8b88a' }).setOrigin(0.5));
@@ -308,13 +308,13 @@ export function openMarketPanel(scene: Phaser.Scene, ctx: MarketCtx, onClose: ()
     PRESETS.forEach(([label, k], i) => out.push(btn(-200 + i * 200, y, `${label} ${Math.round(buyPrice(g) * k)}`, () => setPrice(buyPrice(g) * k), false, 18)));
     // 最近成交（第 153 輪，D-329）：同部位同稀有度別人最近賣多少；點一下用中位數定價
     y += 50;
-    const hk = `${g.slot}:${g.rarity}`;
+    const hk = `${g.slot}:${gearTier(g)}`;
     const h = sold.get(hk);
     if (h === undefined && ctx.ops.history) {
       sold.set(hk, 'wait');
-      void ctx.ops.history(g.slot, g.rarity).then((v) => {
+      void ctx.ops.history(g.slot, gearTier(g)).then((v) => {
         sold.set(hk, v);
-        if (root.active && detail?.kind === 'sell' && `${detail.g.slot}:${detail.g.rarity}` === hk) render();
+        if (root.active && detail?.kind === 'sell' && `${detail.g.slot}:${gearTier(detail.g)}` === hk) render();
       });
     }
     const st = Array.isArray(h) ? priceStats(h) : null;

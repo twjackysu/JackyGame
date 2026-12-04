@@ -48,7 +48,13 @@ describe('獨特效果裝備：產生', () => {
         const b = genGear(seed * 7919, r, 9, { night: seed % 2 === 0, region: 'thornvale', uniquePct: 100 });
         expect(a.unique).toBeUndefined();
         expect(b.unique !== undefined).toBe(r === 3);
-        expect({ ...b, name: a.name, unique: undefined }).toEqual({ ...a, unique: undefined });
+        // R3：帶獨特效果＝傳說（第三條詞綴、底數值與特效照傳說倍率）；部位、前面的詞綴不變
+        if (b.unique) {
+          expect(b.rarity).toBe(5);
+          expect(b.affixes.length).toBe(3);
+          expect(b.affixes.slice(0, a.affixes.length)).toEqual(a.affixes);
+          expect(b.slot).toBe(a.slot);
+        } else expect(b).toEqual(a);
       }
   });
 
@@ -84,7 +90,8 @@ describe('獨特效果裝備：產生', () => {
     const u = { ...plain, unique: 'guard_pulse' };
     expect(gearColor(u)).not.toBe(RARITY_COLOR[3]);
     expect(gearColor(plain)).toBe(RARITY_COLOR[3]);
-    expect(gearTierName(u)).toBe('獨特');
+    expect(gearTierName(u)).toBe('傳說');
+    expect(gearColor(u)).toBe(RARITY_COLOR[5]);
     const lines = gearLines(u, { parry: '測試盾' });
     expect(lines.length).toBe(gearLines(plain).length + 2);
     expect(lines.at(-2)).toContain('震盾');
@@ -121,7 +128,7 @@ describe('獨特效果裝備：來源', () => {
       const R = rng(seed);
       rollEnemyLoot(b, () => (calls++, R()), (kind, _a, rarity, uq) => {
         if (kind !== 'gear') return;
-        if (rarity === 3) {
+        if (rarity === 3 || rarity === 4) {
           rare++;
           expect(uq).toBe(UNIQUE_DROP.fury);
         } else expect(uq).toBeUndefined();

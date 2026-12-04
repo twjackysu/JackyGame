@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import { gearName, gearTitleW, skillNames } from '../weapon';
 import { SFX } from '../../audio/sfx';
 import { SWORDSMAN } from '../../core/battle/rt/data';
-import { ENH_MAX, GEAR_SLOTS, SLOT_NAME, enhanceCost, enhanceDiff, enhanceGain, gearLines, gearScore, salvageDust, gearColor, gearTierName, type GearSlot, type RtGear } from '../../core/battle/rt/gear';
+import { ENH_MAX, GEAR_SLOTS, SLOT_NAME, enhanceCost, enhanceDiff, enhanceGain, gearLines, gearScore, salvageDust, gearColor, gearTier, gearTierName, type GearSlot, type RtGear } from '../../core/battle/rt/gear';
 import { gearIcon } from '../fx/gearIcons';
 import { BAG_MAX, bonusOf, equipWith, isUpgrade, unequip, type BagState } from '../rtBag';
 
@@ -86,7 +86,7 @@ export function openRtBagPanel(scene: Phaser.Scene, start: BagState, stats: () =
       fn();
     });
     const sl = g?.slot ?? slot;
-    const icon = sl ? gearIcon(scene, x - w / 2 + 8 + h * 0.4, y, sl, g ? g.rarity : 0, h * 0.78, !!g?.unique) : [];
+    const icon = sl ? gearIcon(scene, x - w / 2 + 8 + h * 0.4, y, sl, g ? gearTier(g) : 0, h * 0.78, !!g?.unique) : [];
     const t = scene.add.text(x - w / 2 + 14 + (sl ? h * 0.8 : 0), y, label, { fontFamily: UI_FONT, fontSize: '21px', color: g ? hex(col) : '#777788' }).setOrigin(0, 0.5);
     const out: Phaser.GameObjects.GameObject[] = [bg, ...icon, t];
     // 獨特效果裝備（P3-a2）：左上角一顆橘色星（不只靠外框顏色分）
@@ -216,7 +216,7 @@ export function openRtBagPanel(scene: Phaser.Scene, start: BagState, stats: () =
     const worn = st.equip[g.slot]?.uid === g.uid;
     const col = gearColor(g);
     const out: Phaser.GameObjects.GameObject[] = [scene.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.5).setInteractive()];
-    out.push(...gearIcon(scene, -240, -300, g.slot, g.rarity, 72, !!g.unique));
+    out.push(...gearIcon(scene, -240, -300, g.slot, gearTier(g), 72, !!g.unique));
     const title = scene.add.text(0, -300, gearTitleW(g), { fontFamily: TITLE_FONT, fontSize: '36px', color: hex(col) }).setOrigin(0.5);
     // 第 62 輪：長名字（「+4 嗜血的王牙大劍・霧語」）縮字＋往右挪，不壓到左邊的圖示（圖示右緣 x≈−204）
     if (title.width > 400) title.setFontSize(Math.max(24, Math.floor((36 * 400) / title.width)));

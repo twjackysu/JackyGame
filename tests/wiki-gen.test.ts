@@ -3,8 +3,8 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ENEMIES, WEAPONS, WEAPON_IDS } from '../src/core/battle/rt/data';
-import { ENH_MAX, GEAR_ILVL_MAX, GEAR_SLOTS, PRO_SPECIAL_PCT, RARITY_NAME, SLOT_NAME, SPECIAL_KINDS, UNIQUE_IDS, UNIQUE_TITLES, enhanceCost, genGear, type GearSlot, type Rarity } from '../src/core/battle/rt/gear';
-import { AFFIX_ILVL_PLUS, HIDDEN_ILVL_PLUS, UNIQUE_DROP, dropIlvlRange, uniqueSources } from '../src/core/battle/rt/loot';
+import { ENH_MAX, GEAR_ILVL_MAX, GEAR_SLOTS, PRO_SPECIAL_PCT, RARITIES, RARITY_NAME, TIER, SLOT_NAME, SPECIAL_KINDS, UNIQUE_IDS, UNIQUE_TITLES, enhanceCost, genGear, type GearSlot, type Rarity } from '../src/core/battle/rt/gear';
+import { AFFIX_ILVL_PLUS, EPIC_SHARE_PCT, HIDDEN_ILVL_PLUS, UNIQUE_DROP, dropIlvlRange, uniqueSources } from '../src/core/battle/rt/loot';
 import { effectDef } from '../src/core/battle/rt/effects';
 import { SKILL_MAX_RANK, SKILL_TREE } from '../src/core/meta/skills';
 import { WORLD_MAPS } from '../src/game/worldMaps';
@@ -21,7 +21,7 @@ function enhancePage(): string {
   s += `- 最高 **+${ENH_MAX}**。每強化一級，裝備的**底數值**（攻擊／HP／防禦）**+10%**（以未強化時為基準，+10 時是 2 倍）。\n`;
   s += '- 詞綴（✦）不吃強化；技能特效（★）在 **+7 時 ×1.25、+10 時 ×1.5**（第 4 欄的護盾特效改成 +5%／+10%）。\n';
   s += '- **失敗只扣材料，不會掉級、不會壞掉**。+1～+5 必定成功。\n';
-  s += '- 材料：**粉塵**（怪物、分解裝備、懸賞）、**結晶**（精英、Boss、懸賞）。分解一件得到 `稀有度×2 + 物品等級÷2 + 強化等級` 粉塵。\n\n';
+  s += '- 材料：**粉塵**（怪物、分解裝備、懸賞）、**結晶**（精英、Boss、懸賞）。分解一件得到 `品質階（普通 1～傳說 5）×2 + 物品等級÷2 + 強化等級` 粉塵。\n\n';
   s += '| 強化 | 粉塵 | 結晶 | 成功率 | 平均要試幾次 | 底數值倍率 | 技能特效 |\n|:-:|:-:|:-:|:-:|:-:|:-:|:-:|\n';
   let td = 0;
   let tc = 0;
@@ -76,16 +76,16 @@ function skillsPage(): string {
 
 function gearPage(): string {
   let s = head('裝備與神裝');
-  s += `六個部位：${GEAR_SLOTS.map((g) => SLOT_NAME[g]).join('、')}。稀有度：普通（白）／精良（藍）／稀有（金）。\n\n`;
+  s += `六個部位：${GEAR_SLOTS.map((g) => SLOT_NAME[g]).join('、')}。品質五階：普通（白）／優良（綠）／稀有（藍）／史詩（紫）／傳說（橘＝帶獨特效果）。底數值倍率 ${RARITIES.map((r) => `${RARITY_NAME[r]} ×${TIER[r].mult}`).join('、')}。**Boss 不掉普通**；擲到稀有的那一段裡最上面 ${EPIC_SHARE_PCT}% 是史詩（深夜的稀有也一定升史詩）。舊存檔：帶獨特效果的算傳說、深夜稀有算史詩，數值不變。\n\n`;
   s += '- **物品等級（ilvl 1～12）** 決定數值與名字：越深的地圖、越強的怪掉得越高。\n';
-  s += '- **詞綴（✦）**：精良 1 條、稀有 2 條、**深夜的稀有 3 條**（名字「夜燼・…」）。\n';
-  s += `- **技能特效（★）**：稀有必帶 1 條；精良有 ${PRO_SPECIAL_PCT}% 機率帶 1 條（數值減半）。\n`;
+  s += '- **詞綴（✦）**：優良 1 條、稀有 2 條、史詩與傳說 3 條（深夜升上來的史詩名字「夜燼・…」）。\n';
+  s += `- **技能特效（★）**：稀有以上必帶 1 條（史詩、傳說 ×1.25）；優良有 ${PRO_SPECIAL_PCT}% 機率帶 1 條（數值減半）。\n`;
   s += '- 強化每級底數值 +10%，見 [強化](enhance.md)。\n\n';
   // 獨特效果裝備（P3，D-355／D-356）
   s += '## 獨特效果裝備（橘色、名字「○○之…」）\n\n';
-  s += '少數稀有裝備多帶**一條會改變打法的效果**（和燼火祝福同一池）：穿上就有、休息或倒下都不會消失；同一條穿兩件不疊加；**競技場不生效**。行囊裡是橘色外框、左上角一顆星。\n\n';
-  s += `- **哪裡掉**（每件「稀有」裝備帶獨特效果的機率）：帶詞綴的精英 ${UNIQUE_DROP.elite}%、Boss ${UNIQUE_DROP.boss}%、隱藏精英 ${UNIQUE_DROP.hidden}%、暴怒 Boss ${UNIQUE_DROP.fury}%；深夜各 +${UNIQUE_DROP.nightPlus}%。小怪不掉。\n`;
-  s += '- **每張圖第一次打倒 Boss**：保底的那件稀有一定是獨特。\n';
+  s += '**傳說**裝備多帶**一條會改變打法的效果**（和燼火祝福同一池）：穿上就有、休息或倒下都不會消失；同一條穿兩件不疊加；**競技場不生效**。行囊裡是橘色外框、左上角一顆星。傳說裝備有 2 個卡片孔（其他 1 個）。\n\n';
+  s += `- **哪裡掉**（每件稀有／史詩升成傳說的機率）：帶詞綴的精英 ${UNIQUE_DROP.elite}%、Boss ${UNIQUE_DROP.boss}%、隱藏精英 ${UNIQUE_DROP.hidden}%、暴怒 Boss ${UNIQUE_DROP.fury}%；深夜各 +${UNIQUE_DROP.nightPlus}%。小怪不掉。\n`;
+  s += '- **每張圖第一次打倒 Boss**：保底的那件一定是傳說。\n';
   s += '- 暴怒 Boss 一次掉 2～3 件稀有，所以最划算；每張圖只掉自己那四條。\n\n';
   s += '| 效果 | 裝備名字 | 作用（以長劍的招式名為例） | 哪張圖掉 |\n|---|---|---|---|\n';
   for (const id of UNIQUE_IDS) {
@@ -93,7 +93,7 @@ function gearPage(): string {
     s += `| ${d.name} | ${UNIQUE_TITLES[id]}之… | ${d.desc} | ${uniqueSources(id).map((st) => WORLD_MAPS.find((m) => m.id === st)?.name ?? st).join('、')} |\n`;
   }
   s += '\n';
-  s += '## 底數值（未強化）\n| 部位 | ilvl 1 普通 | ilvl 6 精良 | ilvl 12 稀有 | ilvl 12 稀有 +10 |\n|---|---|---|---|---|\n';
+  s += '## 底數值（未強化）\n| 部位 | ilvl 1 普通 | ilvl 6 優良 | ilvl 12 稀有 | ilvl 12 稀有 +10 |\n|---|---|---|---|---|\n';
   const fmt = (b: { atk?: number; hp?: number; def?: number }, m = 1): string => [b.atk && `攻擊 ${Math.round(b.atk * m)}`, b.hp && `HP ${Math.round(b.hp * m)}`, b.def && `防禦 ${Math.round(b.def * m)}`].filter(Boolean).join('・');
   for (const slot of GEAR_SLOTS) {
     const g = (r: Rarity, l: number) => genGear(1, r, l, { slot: slot as GearSlot });
@@ -101,7 +101,7 @@ function gearPage(): string {
   }
   s += '\n## 名稱（依物品等級）\n| 部位 | ilvl 1–2 | 3–4 | 5–6 | 7+ |\n|---|---|---|---|---|\n';
   for (const slot of GEAR_SLOTS) s += `| ${SLOT_NAME[slot]} | ${[1, 3, 5, 7].map((l) => genGear(1, 1, l, { slot }).name).join(' | ')} |\n`;
-  s += '\n稀有裝的後綴依地圖：霧語森林「霧語」、荊棘谷「荊冠」、燼紅裂谷「燼心」、星隕高原「星骸」（精良帶特效時是「薄霧／荊芒／燼紋／星紋」）。\n\n';
+  s += '\n稀有裝的後綴依地圖：霧語森林「霧語」、荊棘谷「荊冠」、燼紅裂谷「燼心」、星隕高原「星骸」（優良帶特效時是「薄霧／荊芒／燼紋／星紋」）。\n\n';
   s += '## 詞綴範圍（L＝物品等級）\n| 詞綴 | 名字開頭 | ilvl 6 | ilvl 12 |\n|---|---|---|---|\n';
   const aff: [string, string, (L: number, t: number) => number, string][] = [
     ['攻擊', '鋒利的', (L, t) => Math.round(1 + L * (0.2 + 0.3 * t)), ''],
@@ -111,13 +111,13 @@ function gearPage(): string {
     ['HP %', '強韌的', (L, t) => Math.round(2 + 2 * t + L * 0.2), '%'],
   ];
   for (const [n, pre, f, u] of aff) s += `| ${n} | ${pre} | ${f(6, 0)}～${f(6, 0.999)}${u} | ${f(12, 0)}～${f(12, 0.999)}${u} |\n`;
-  s += '\n## 技能特效（★，稀有的數值；精良減半）\n| 種類 | 範圍 | 可能出現在 |\n|---|---|---|\n';
+  s += '\n## 技能特效（★，稀有的數值；優良減半、史詩與傳說 ×1.25）\n| 種類 | 範圍 | 可能出現在 |\n|---|---|---|\n';
   const kinds: Record<string, [string, string]> = { cd: ['冷卻 −%', '8～15%'], dmg: ['傷害 +%', '12～25%'], area: ['範圍 +%', '15～30%'], block: ['護盾 +%', '10～20%'], dist: ['第 3 欄範圍 +%', '20～40%（和「範圍 +%」合計上限 50%）'] };
   for (const [k, [n, r]] of Object.entries(kinds)) {
     const on = Object.entries(SPECIAL_KINDS).filter(([, ks]) => ks.includes(k as never)).map(([id]) => WEAPON_IDS.map((w) => WEAPONS[w].skills[id]?.name).filter(Boolean).join('／'));
     s += `| ${n} | ${r} | ${on.join('、')} |\n`;
   }
-  s += '\n## 神裝清單（最強的那一件長怎樣）\n「神裝」＝ **深夜掉的稀有（夜燼）**、**物品等級 12**、**+10**：三條詞綴＋一條 ×1.5 的技能特效。\n\n';
+  s += '\n## 神裝清單（最強的那一件長怎樣）\n「神裝」＝ **深夜掉的史詩（夜燼）**、**物品等級 12**、**+10**：三條詞綴＋一條技能特效（史詩 ×1.25、+10 再 ×1.5）。\n\n';
   s += '| 部位 | 神裝名稱範例 | 底數值（+10） | 怎麼拿 |\n|---|---|---|---|\n';
   GEAR_SLOTS.forEach((slot, i) => {
     const g = genGear(11 + i * 7, 3, 12, { slot, night: true, region: 'starfall' });
@@ -130,7 +130,7 @@ function gearPage(): string {
 
 function monstersPage(): string {
   let s = head('怪物與掉落');
-  s += '每隻怪都會掉金幣；粉塵、結晶、藥水照下表機率各自判定。**裝備**另外判定：「裝備機率」是每件的機率，稀有度權重是 普通：精良：稀有。\n';
+  s += `每隻怪都會掉金幣；粉塵、結晶、藥水照下表機率各自判定。**裝備**另外判定：「裝備機率」是每件的機率，品質權重是 普通：優良：稀有（稀有那段最上面 ${EPIC_SHARE_PCT}% 是史詩；Boss 擲到普通的升優良）。\n`;
   s += '區域加成（越深的區域掉落越多）、深夜、狼群暴動、隱藏首領都會再提高機率與物品等級。\n\n';
   s += `**物品等級最高 ${GEAR_ILVL_MAX}**：表裡的「基礎 ilvl」加上各種加成後超過 ${GEAR_ILVL_MAX} 的，掉出來就是 ${GEAR_ILVL_MAX}。每張圖下面的「實際掉到手上的物品等級」是成品的等級（標 ＊ 的是已經頂到上限——這時深夜／暴怒多給的是**件數、稀有機率和深夜第三條詞綴**，不是等級）。\n\n`;
   const seen = new Set<string>();
@@ -140,7 +140,7 @@ function monstersPage(): string {
     if (st.riot) ids.add(st.riot.enemyId), st.riot.eliteId && ids.add(st.riot.eliteId);
     if (st.hiddenElite) ids.add(st.hiddenElite.enemyId);
     s += `## ${m.name}${m.postGame ? '（通關後）' : ''}\nBoss：**${m.boss}**・建議等級 Lv${m.bossLv}${st.night ? `・深夜：怪物 HP +${st.night.hpPct}%、攻擊 +${st.night.atkPct}%、掉落 +${st.night.lootPct}%、物品等級 +${st.night.ilvlPlus}` : ''}\n\n`;
-    s += '| 怪物 | HP | 攻擊 | 防禦 | 金幣 | 粉塵 | 結晶 | 藥水 | 裝備機率 | 基礎 ilvl | 稀有度權重 |\n|---|--:|--:|--:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|\n';
+    s += '| 怪物 | HP | 攻擊 | 防禦 | 金幣 | 粉塵 | 結晶 | 藥水 | 裝備機率 | 基礎 ilvl | 品質權重 |\n|---|--:|--:|--:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|\n';
     const rows = [...ids].map((id) => ENEMIES[id]).filter((e): e is NonNullable<typeof e> => !!e).sort((a, b) => a.hp - b.hp);
     for (const e of rows) {
       const it = (k: string): string => {
@@ -164,7 +164,7 @@ function monstersPage(): string {
       s += `| ${e.name} | ${cells.join(' | ')} |\n`;
     }
     const fury = st.bossZone?.fury;
-    if (fury) s += `\n**暴怒版 ${m.boss}**：HP +${fury.hpPct}%、攻擊 +${fury.atkPct}%、冷卻 −${fury.cdPct}%；掉 ${fury.count} 次裝備、物品等級 +${fury.ilvlPlus}（最高 ${GEAR_ILVL_MAX}）、稀有度權重 ${fury.rarity.join('：')}。\n`;
+    if (fury) s += `\n**暴怒版 ${m.boss}**：HP +${fury.hpPct}%、攻擊 +${fury.atkPct}%、冷卻 −${fury.cdPct}%；掉 ${fury.count} 次裝備、物品等級 +${fury.ilvlPlus}（最高 ${GEAR_ILVL_MAX}）、品質權重 ${fury.rarity.join('：')}。\n`;
     if (st.hiddenElite) s += `\n**隱藏首領**：不倒下連殺 ${st.hiddenElite.streak} 隻出現（${ENEMIES[st.hiddenElite.enemyId]?.name ?? ''}，掉落 +${st.hiddenElite.lootPct ?? 0}%、物品等級 +2、稀有權重 ×2）。\n`;
     if (st.riot) s += `\n**狼群暴動**：不定時一群 ${ENEMIES[st.riot.enemyId]?.name ?? ''} 衝過來，掉落 +${st.riot.lootPct ?? 0}%。\n`;
     s += '\n';
@@ -182,7 +182,7 @@ function indexPage(): string {
 |---|---|
 | [強化系統](enhance.md) | +1～+${ENH_MAX} 的材料、成功率、數值倍率、平均花費 |
 | [技能樹](skills.md) | 長劍／長弓／法杖的五個技能、每級加成、三種打法（原招／變化／變化二） |
-| [裝備與神裝](gear.md) | 部位、稀有度、詞綴與技能特效範圍、各部位名稱、神裝清單與刷法 |
+| [裝備與神裝](gear.md) | 部位、五階品質、詞綴與技能特效範圍、各部位名稱、神裝清單與刷法 |
 | [怪物與掉落](monsters.md) | 四張地圖每隻怪的數值、金幣／粉塵／結晶／藥水機率、裝備掉率與稀有度權重 |
 | [畫面集](gallery.md) | 76 張遊戲截圖：三把武器的技能與變化、Boss、地圖、行囊、行商… |
 | [交易・競技場・線上化](online.md) | 拍賣所、面對面交易、競技場天梯、多角色；「換掉連線字串就能上線」的架構與防作弊（手寫，不是產生的） |

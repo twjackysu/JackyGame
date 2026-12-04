@@ -1,6 +1,7 @@
 // 即時戰鬥核心的型別（design/19 §2、D-063 P1）。純 TS、不依賴 Phaser。
 // 座標一律是整數：1 遊戲單位 = 100（design/19 §2.1）；時間一律是 tick（30 ticks/秒）。
 
+import type { Rarity } from './gear';
 export const TICKS_PER_SEC = 30;
 export const UNIT = 100;
 /** 秒 → tick（四捨五入） */
@@ -389,8 +390,8 @@ export type BattleEvent =
   | { tick: number; type: 'runEnd'; result: 'clear' | 'escaped' }
   | { tick: number; type: 'chest'; chest: string; loot: Partial<Record<LootId, number>> }
   | { tick: number; type: 'rest'; id: number; campfire: string }
-  | { tick: number; type: 'drop'; item: number; kind: LootId; amount: number; rarity?: 1 | 2 | 3; uq?: number }
-  | { tick: number; type: 'pickup'; item: number; kind: LootId; amount: number; rarity?: 1 | 2 | 3; uq?: number }
+  | { tick: number; type: 'drop'; item: number; kind: LootId; amount: number; rarity?: Rarity; uq?: number }
+  | { tick: number; type: 'pickup'; item: number; kind: LootId; amount: number; rarity?: Rarity; uq?: number }
   | { tick: number; type: 'enhance'; level: number; atk: number }
   | { tick: number; type: 'levelUp'; level: number; maxHp: number; atk: number }
   | { tick: number; type: 'ramp'; minute: number; pct: number }
@@ -513,7 +514,7 @@ export interface GroundItem {
   /** 掉下來的 tick（0.3 秒後才能撿，看得到掉落） */
   tick: number;
   /** 裝備（kind 'gear'）：稀有度；amount＝物品等級 */
-  rarity?: 1 | 2 | 3;
+  rarity?: Rarity;
   /** 裝備：帶獨特效果的機率 %（P3-a2；來源有開才有，見 loot.ts uniqueDropPct） */
   uq?: number;
 }
@@ -684,7 +685,7 @@ export interface BattleState extends PlayerCtl {
   /** 這場的武器強化等級（lootEnhance）與強化前的攻擊力 */
   enhance?: { level: number; baseAtk: number };
   /** 這場撿到的裝備（掉落物 id、稀有度、物品等級）；畫面層用種子產生實際數值 */
-  gearGot?: { id: number; rarity: 1 | 2 | 3; ilvl: number }[];
+  gearGot?: { id: number; rarity: Rarity; ilvl: number }[];
   /** 這場撿到的東西 */
   loot?: Partial<Record<LootId, number>>;
   /** 這場打倒過的 Boss（defId，首殺劇情旗標用） */

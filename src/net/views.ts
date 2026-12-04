@@ -200,7 +200,7 @@ export interface WarehouseView {
 export interface LootDropView {
   kind: 'gold' | 'dust' | 'crystal' | 'potion' | 'gear';
   amount: number;
-  rarity?: 1 | 2 | 3;
+  rarity?: 1 | 2 | 3 | 4 | 5;
   /** 這件帶的獨特效果 id（P3-a2；伺服器擲的） */
   unique?: string;
   itemId?: string;

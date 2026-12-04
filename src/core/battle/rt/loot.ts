@@ -2,7 +2,7 @@
 // - 單機／PvE 引擎：rand＝引擎的掉落亂數，place＝丟到地上（會再抽兩次亂數決定位置）——亂數順序和以前一模一樣（golden hash 不變）。
 // - 伺服器 loot.claim（26-security §3.1）：rand＝伺服器自己的亂數，place 只記下來（不用位置）。客戶端只能說「我打倒了誰、在哪一群」，數量與稀有度由這裡決定。
 import { ENEMIES } from './data';
-import { GEAR_ILVL_MAX, UNIQUE_IDS } from './gear';
+import { GEAR_ILVL_MAX, UNIQUE_IDS, type Rarity } from './gear';
 import { stageDef } from './maps/world';
 import { TICKS_PER_SEC, type LootId, type StageDefinition } from './types';
 
@@ -30,7 +30,15 @@ export interface LootContext {
 }
 
 /** uq＝這件裝備帶獨特效果的機率（%，只有稀有、而且來源有開才給；實際抽在 genGear 的 uniquePct） */
-export type LootPlace = (kind: LootId, amount: number, rarity?: 1 | 2 | 3, uq?: number) => void;
+export type LootPlace = (kind: LootId, amount: number, rarity?: Rarity, uq?: number) => void;
+
+/**
+ * 史詩（R3，D-429）：擲到「稀有」的那一段裡，最上面 EPIC_SHARE_PCT% 改成史詩——不多抽亂數（掉落序列不變），
+ * 所以有稀有權重的來源（精英、Boss、隱藏精英 ×2）才會出史詩。深夜的稀有本來就升史詩（gear.ts）。
+ */
+export const EPIC_SHARE_PCT = 20;
+/** Boss 不掉普通（R3）：擲到普通的升成優良 */
+export const BOSS_MIN_RARITY: Rarity = 2;
 
 /**
  * 獨特效果裝備的來源（P3-a2，D-355；%＝這個來源掉的「稀有」裝備帶獨特效果的機率）。
@@ -123,13 +131,16 @@ export function rollEnemyLoot(c: LootContext, rand: () => number, place: LootPla
     const ilvl = rawDropIlvl(gd.ilvl, hpPct, fury?.ilvlPlus ?? 0, hidden, nt?.ilvlPlus ?? 0, !!c.affix);
     const first = !!gd.firstRare && c.firstKill;
     const uq = uniqueDropPct(c);
+    const boss = isStageBoss(c);
     for (let k = 0; k < (fury?.count ?? gd.count ?? 1); k++) {
       if (rand() * 100 >= (gd.chance * (100 + bonus)) / 100) continue;
       const w0 = fury?.rarity ?? gd.rarity;
       const w: [number, number, number] = hidden ? [w0[0], w0[1], w0[2] * 2] : w0;
       const t = rand() * (w[0] + w[1] + w[2]);
-      const rar = first && k === 0 ? 3 : t < w[0] ? 1 : t < w[0] + w[1] ? 2 : 3;
-      put('gear', ilvl, rar, rar === 3 ? (first && k === 0 ? UNIQUE_DROP.first : uq) || undefined : undefined);
+      const epicAt = w[0] + w[1] + (w[2] * (100 - EPIC_SHARE_PCT)) / 100;
+      let rar: Rarity = first && k === 0 ? 3 : t < w[0] ? 1 : t < w[0] + w[1] ? 2 : t < epicAt ? 3 : 4;
+      if (rar < BOSS_MIN_RARITY && boss) rar = BOSS_MIN_RARITY;
+      put('gear', ilvl, rar, rar >= 3 ? (first && k === 0 ? UNIQUE_DROP.first : uq) || undefined : undefined);
     }
   }
 }

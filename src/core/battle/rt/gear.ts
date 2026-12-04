@@ -8,9 +8,33 @@ export type GearSlot = 'weapon' | 'head' | 'body' | 'hands' | 'ring' | 'amulet';
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'head', 'body', 'hands', 'ring', 'amulet'];
 export const SLOT_NAME: Record<GearSlot, string> = { weapon: '武器', head: '頭盔', body: '鎧甲', hands: '護手', ring: '戒指', amulet: '項鍊' };
 
-export type Rarity = 1 | 2 | 3;
-export const RARITY_NAME: Record<Rarity, string> = { 1: '普通', 2: '精良', 3: '稀有' };
-export const RARITY_COLOR: Record<Rarity, number> = { 1: 0xd8d8d8, 2: 0x6ab0ff, 3: 0xffc040 };
+/**
+ * 五階品質（R3，D-429）：普通白／優良綠／稀有藍／史詩紫／傳說橘（＝帶獨特效果）。
+ * 存檔裡的 rarity 是產生時的品質；舊存檔（第三期）只有 1～3，顯示與計算一律走 gearTier()：
+ * 帶獨特效果 → 傳說、深夜稀有（三條詞綴）→ 史詩，存檔內容不改（舊裝備數值一點都不變）。
+ */
+export type Rarity = 1 | 2 | 3 | 4 | 5;
+export const RARITIES: readonly Rarity[] = [1, 2, 3, 4, 5];
+export const RARITY_NAME: Record<Rarity, string> = { 1: '普通', 2: '優良', 3: '稀有', 4: '史詩', 5: '傳說' };
+export const RARITY_COLOR: Record<Rarity, number> = { 1: 0xd8d8d8, 2: 0x5fd068, 3: 0x4f9dff, 4: 0xb46cff, 5: 0xff8a2a };
+/**
+ * 每一階的倍率表（R3）：底數值倍率、詞綴條數、技能特效（機率 %、數值倍率）、卡片孔。
+ * 1～3 和第三期的普通／精良／稀有一樣（舊的掉落、行商的貨數值不變）；史詩、傳說是新的上兩階。
+ */
+export const TIER: Record<Rarity, { mult: number; affixes: number; specialPct: number; specialMul: number; cardSlots: number }> = {
+  1: { mult: 1, affixes: 0, specialPct: 0, specialMul: 0, cardSlots: 1 },
+  2: { mult: 1.25, affixes: 1, specialPct: 35, specialMul: 0.5, cardSlots: 1 },
+  3: { mult: 1.5, affixes: 2, specialPct: 100, specialMul: 1, cardSlots: 1 },
+  4: { mult: 1.7, affixes: 3, specialPct: 100, specialMul: 1.25, cardSlots: 1 },
+  5: { mult: 1.9, affixes: 3, specialPct: 100, specialMul: 1.25, cardSlots: 2 },
+};
+export const isRarity = (n: unknown): n is Rarity => n === 1 || n === 2 || n === 3 || n === 4 || n === 5;
+/** 這件的品質（舊存檔：獨特 → 傳說、深夜稀有 → 史詩） */
+export function gearTier(g: Pick<RtGear, 'rarity' | 'unique' | 'night'>): Rarity {
+  if (g.unique) return 5;
+  if (g.night && g.rarity === 3) return 4;
+  return g.rarity;
+}
 
 export type AffixStat = 'atk' | 'hp' | 'def' | 'atkPct' | 'hpPct';
 export const AFFIX_NAME: Record<AffixStat, string> = { atk: '攻擊', hp: 'HP', def: '防禦', atkPct: '攻擊', hpPct: 'HP' };
@@ -62,12 +86,12 @@ export const UNIQUE_TITLES: Record<string, string> = {
   executioner: '斬首',
 };
 export const UNIQUE_IDS: readonly string[] = Object.keys(UNIQUE_TITLES);
-/** 獨特裝備的代表色（行囊外框、名字；和稀有的金色分得開） */
-export const UNIQUE_COLOR = 0xff6a3c;
+/** 獨特裝備（＝傳說）的代表色 */
+export const UNIQUE_COLOR = RARITY_COLOR[5];
 
-/** 顯示用：這件的代表色／階級名（帶獨特效果的蓋過稀有度） */
-export const gearColor = (g: Pick<RtGear, 'rarity' | 'unique'>): number => (g.unique ? UNIQUE_COLOR : RARITY_COLOR[g.rarity]);
-export const gearTierName = (g: Pick<RtGear, 'rarity' | 'unique'>): string => (g.unique ? '獨特' : RARITY_NAME[g.rarity]);
+/** 顯示用：這件的代表色／品質名 */
+export const gearColor = (g: Pick<RtGear, 'rarity' | 'unique' | 'night'>): number => RARITY_COLOR[gearTier(g)];
+export const gearTierName = (g: Pick<RtGear, 'rarity' | 'unique' | 'night'>): string => RARITY_NAME[gearTier(g)];
 
 export type SpecialKind = 'cd' | 'dmg' | 'area' | 'block' | 'dist';
 /** 每個技能可以抽到的特效種類（第三種是「參數型」，D-098） */
@@ -79,8 +103,8 @@ export const SPECIAL_KINDS: Record<string, SpecialKind[]> = {
   blade_storm: ['cd', 'dmg', 'area'],
 };
 
-/** 精良裝備帶（減半）技能特效的機率（%，D-106） */
-export const PRO_SPECIAL_PCT = 35;
+/** 優良裝備帶（減半）技能特效的機率（%，D-106） */
+export const PRO_SPECIAL_PCT = TIER[2].specialPct;
 
 /** 特效數值範圍（t∈[0,1)；精良減半） */
 function specialValue(kind: SpecialKind, t: number): number {
@@ -110,7 +134,7 @@ export function enhanceCost(enh: number): { dust: number; crystal: number; rate:
 
 /** 分解得到的粉塵（稀有度、物品等級、強化越高越多） */
 export function salvageDust(g: RtGear): number {
-  return g.rarity * 2 + Math.floor(g.ilvl / 2) + (g.enh ?? 0);
+  return gearTier(g) * 2 + Math.floor(g.ilvl / 2) + (g.enh ?? 0);
 }
 
 /** 顯示名稱（含強化 +N） */
@@ -151,13 +175,13 @@ function rng(seed: number): () => number {
   };
 }
 
-const MULT: Record<Rarity, number> = { 1: 1, 2: 1.25, 3: 1.5 };
+const MULT = (r: Rarity): number => TIER[r].mult;
 
 /** 成品的物品等級上限（D-340：刻意的終點，「神裝」＝ 12；掉落設定算出來超過的一律當 12） */
 export const GEAR_ILVL_MAX = 12;
 
 /** 某部位、物品等級、稀有度的底數值（PvP 的 ilvl 壓縮用，pvp.ts） */
-export const gearBase = (slot: GearSlot, ilvl: number, rarity: Rarity): RtGear['base'] => baseOf(slot, Math.max(1, Math.min(GEAR_ILVL_MAX, Math.floor(ilvl))), MULT[rarity]);
+export const gearBase = (slot: GearSlot, ilvl: number, rarity: Rarity): RtGear['base'] => baseOf(slot, Math.max(1, Math.min(GEAR_ILVL_MAX, Math.floor(ilvl))), MULT(rarity));
 
 /** 底數值：部位決定吃哪些屬性 */
 function baseOf(slot: GearSlot, L: number, m: number): RtGear['base'] {
@@ -197,6 +221,11 @@ function affixValue(stat: AffixStat, L: number, t: number): number {
 /** 地區名稱標記（D-114）：荊棘谷掉的精良／稀有名字改成「荊芒／荊冠」，數值與亂數完全一樣 */
 const REGION_TAG: Record<string, [string, string]> = { mistwood: ['薄霧', '霧語'], thornvale: ['荊芒', '荊冠'], emberrift: ['燼紋', '燼心'], starfall: ['星紋', '星骸'] };
 
+/**
+ * 由種子產生一件裝備（同種子同結果）。rarity＝掉落擲出來的品質（1～5）；
+ * 稀有以上可能再往上升：深夜稀有 → 史詩（D-108）、uniquePct → 傳說（帶獨特效果，D-355）。
+ * 升階時多一條詞綴（最多三條）、底數值照最後的品質算。亂數順序：1～3 和第三期一樣，升階的抽在最後。
+ */
 export function genGear(seed: number, rarity: Rarity, ilvl: number, opts?: { night?: boolean; region?: string; slot?: GearSlot; uniquePct?: number; uniquePool?: readonly string[] }): RtGear {
   const R = rng(seed);
   for (let i = 0; i < 3; i++) R();
@@ -204,47 +233,52 @@ export function genGear(seed: number, rarity: Rarity, ilvl: number, opts?: { nig
   // opts.slot：指定部位（第 25 輪行商「為你挑選」）；照樣抽一次亂數，其他結果與沒指定時相同
   const drawn = GEAR_SLOTS[Math.floor(R() * GEAR_SLOTS.length)]!;
   const slot = opts?.slot ?? drawn;
-  const base = baseOf(slot, L, MULT[rarity]);
   const pool: AffixStat[] = ['atk', 'hp', 'def', 'atkPct', 'hpPct'];
   const affixes: RtGear['affixes'] = [];
-  for (let i = 0; i < rarity - 1; i++) {
+  const addAffix = (): void => {
     const k = Math.floor(R() * pool.length);
     const stat = pool.splice(k, 1)[0]!;
     affixes.push({ stat, value: affixValue(stat, L, R()) });
-  }
-  // 稀有：必有一條技能特效；精良：PRO_SPECIAL_PCT% 機率有一條、數值減半（D-106；普通的結果不變）
+  };
+  for (let i = 0; i < TIER[rarity].affixes; i++) addAffix();
+  // 技能特效：稀有以上必有；優良 PRO_SPECIAL_PCT% 有、數值減半（D-106）
   let special: RtGear['special'];
-  if (rarity === 3 || (rarity === 2 && R() * 100 < PRO_SPECIAL_PCT)) {
+  if (rarity >= 3 || (rarity === 2 && R() * 100 < PRO_SPECIAL_PCT)) {
     const ids = Object.keys(SPECIAL_SKILLS);
     const skill = ids[Math.floor(R() * ids.length)]!;
     const kinds = SPECIAL_KINDS[skill] ?? ['cd', 'dmg'];
     const kind = kinds[Math.floor(R() * kinds.length)]!;
-    const v = specialValue(kind, R());
-    special = { skill, kind, value: rarity === 3 ? v : Math.max(1, Math.round(v / 2)) };
+    special = { skill, kind, value: specialValue(kind, R()) };
   }
   const names = NAMES[slot];
   const baseName = names[Math.min(names.length - 1, Math.floor((L - 1) / 2))]!;
   const tag = REGION_TAG[opts?.region ?? 'mistwood'] ?? REGION_TAG.mistwood!;
-  const name = rarity === 1 ? baseName : rarity === 2 ? `${AFFIX_PREFIX[affixes[0]!.stat]}${baseName}${special ? `・${tag[0]}` : ''}` : `${AFFIX_PREFIX[affixes[0]!.stat]}${baseName}・${tag[1]}`;
-  const g: RtGear = { uid: (seed >>> 0).toString(36) + L.toString(36) + rarity, slot, rarity, ilvl: L, name, base, affixes };
-  if (special) g.special = special;
-  // 深夜的稀有（D-108）：多一條詞綴、名字改「夜燼」；亂數接在最後抽，白天的結果不變
-  if (opts?.night && rarity === 3) {
-    const k = Math.floor(R() * pool.length);
-    const stat = pool.splice(k, 1)[0]!;
-    affixes.push({ stat, value: affixValue(stat, L, R()) });
-    g.name = `夜燼・${AFFIX_PREFIX[affixes[0]!.stat]}${baseName}`;
-    g.night = true;
+  let tier: Rarity = rarity;
+  let name = tier === 1 ? baseName : tier === 2 ? `${AFFIX_PREFIX[affixes[0]!.stat]}${baseName}${special ? `・${tag[0]}` : ''}` : `${AFFIX_PREFIX[affixes[0]!.stat]}${baseName}・${tag[1]}`;
+  let night = false;
+  // 深夜的稀有（D-108）→ 史詩：多一條詞綴、名字改「夜燼」
+  if (opts?.night && tier === 3) {
+    addAffix();
+    name = `夜燼・${AFFIX_PREFIX[affixes[0]!.stat]}${baseName}`;
+    night = true;
+    tier = 4;
   }
-  // 獨特效果（P3-a2，D-355）：只有稀有、而且來源給了機率（uniquePct，由 loot.ts 照來源決定）才抽；亂數接在最後，沒給機率的結果不變
-  if (opts?.uniquePct && rarity === 3 && R() * 100 < opts.uniquePct) {
+  // 傳說（獨特效果，P3-a2）：稀有以上、來源給了機率才抽；直接要傳說（rarity 5）一定有
+  let unique: string | undefined;
+  if (rarity === 5 || (opts?.uniquePct && tier >= 3 && R() * 100 < opts.uniquePct)) {
     // uniquePool：這張圖會掉的那幾條（loot.ts UNIQUE_POOLS）；沒給＝十條都可能
-    const pool2 = opts.uniquePool?.filter((x) => UNIQUE_TITLES[x]) ?? [];
+    const pool2 = opts?.uniquePool?.filter((x) => UNIQUE_TITLES[x]) ?? [];
     const ids = pool2.length ? pool2 : UNIQUE_IDS;
-    const id = ids[Math.floor(R() * ids.length)]!;
-    g.unique = id;
-    g.name = `${g.night ? '夜燼・' : ''}${UNIQUE_TITLES[id]}之${baseName}`;
+    unique = ids[Math.floor(R() * ids.length)]!;
+    while (affixes.length < TIER[5].affixes) addAffix();
+    name = `${night ? '夜燼・' : ''}${UNIQUE_TITLES[unique]}之${baseName}`;
+    tier = 5;
   }
+  if (special) special.value = special.kind === 'block' ? Math.max(1, Math.round(special.value * Math.min(1, TIER[tier].specialMul))) : Math.max(1, Math.round(special.value * TIER[tier].specialMul));
+  const g: RtGear = { uid: (seed >>> 0).toString(36) + L.toString(36) + rarity, slot, rarity: tier, ilvl: L, name, base: baseOf(slot, L, MULT(tier)), affixes };
+  if (special) g.special = special;
+  if (night) g.night = true;
+  if (unique) g.unique = unique;
   return g;
 }
 
@@ -275,7 +309,7 @@ export function gearBonus(items: (RtGear | undefined | null)[], baseHp: number, 
 export function gearScore(g: RtGear | undefined | null, baseHp: number, baseAtk: number): number {
   if (!g) return 0;
   const b = gearBonus([g], baseHp, baseAtk);
-  return b.atk * 4 + b.hp * 0.25 + b.def * 3 + (g.special ? (g.rarity === 3 ? 25 : 12) : 0) + (g.unique ? 30 : 0);
+  return b.atk * 4 + b.hp * 0.25 + b.def * 3 + (g.special ? (g.rarity >= 3 ? 25 : 12) : 0) + (g.unique ? 30 : 0);
 }
 
 /** 一行數值說明（「攻擊 +12・HP +80」） */
@@ -377,7 +411,7 @@ export function gearSkillMods(items: (RtGear | undefined | null)[]): Record<stri
 /** 讀檔時檢查一件裝備的形狀（壞資料丟掉） */
 export function isGear(x: unknown): x is RtGear {
   const g = x as RtGear;
-  if (!(!!g && typeof g.uid === 'string' && (g.enh === undefined || (Number.isInteger(g.enh) && g.enh >= 0 && g.enh <= ENH_MAX)) && GEAR_SLOTS.includes(g.slot) && [1, 2, 3].includes(g.rarity) && typeof g.name === 'string' && !!g.base && Array.isArray(g.affixes))) return false;
+  if (!(!!g && typeof g.uid === 'string' && (g.enh === undefined || (Number.isInteger(g.enh) && g.enh >= 0 && g.enh <= ENH_MAX)) && GEAR_SLOTS.includes(g.slot) && isRarity(g.rarity) && typeof g.name === 'string' && !!g.base && Array.isArray(g.affixes))) return false;
   // 第 112 輪（D-260）：數值也要是有限數字，壞掉的裝備會讓攻擊／HP 變 NaN
   const fin = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
   if (typeof g.base !== 'object' || !Object.values(g.base).every((v) => v === undefined || fin(v))) return false;
