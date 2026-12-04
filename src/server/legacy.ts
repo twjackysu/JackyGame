@@ -2,6 +2,7 @@
 // 舊格式（src/game/rtRecord.ts）：jg_rt_<第一張地圖> 放共用進度（等級、行囊、材料…）＋自己的地圖欄位；
 // 其他 jg_rt_<map> 只有地圖欄位（MAP_KEYS）。材料＝累計撿到 − spent。jg_weapon 是武器。
 import { isGear, type RtGear } from '../core/battle/rt/gear';
+import { cleanCards } from '../core/battle/rt/cards';
 import type { CurrencyId, LegacySnapshot, MapProgressView, WeaponView } from '../net/views';
 import { DEVICE_KEY } from '../net/legacyKeys';
 
@@ -26,6 +27,8 @@ export interface LegacyCharacter {
   story: Record<string, string>;
   bag: RtGear[];
   equip: Record<string, RtGear>;
+  /** 怪物卡片收藏（R3；舊 key 的 cards） */
+  cards: Record<string, number>;
   wallet: Record<CurrencyId, number>;
   skipped: string[];
 }
@@ -94,6 +97,7 @@ export function fromLegacy(snap: LegacySnapshot): LegacyCharacter {
     story,
     bag,
     equip,
+    cards: cleanCards(home.cards),
     wallet: { coin: have('coin'), dust: have('dust'), crystal: have('crystal') },
     skipped,
   };
@@ -113,6 +117,7 @@ export interface LegacySource {
   story: Record<string, string>;
   bag: RtGear[];
   equip: Record<string, RtGear>;
+  cards?: Record<string, number>;
   wallet: Record<CurrencyId, number>;
 }
 
@@ -135,6 +140,8 @@ export function toLegacy(c: LegacySource): LegacySnapshot {
   if (Object.keys(spent).length) home.spent = spent;
   home.bag = c.bag;
   home.equip = c.equip;
+  const cards = cleanCards(c.cards);
+  if (Object.keys(cards).length) home.cards = cards;
   for (const [k, v] of [['skills', c.skills], ['variants', c.variants], ['bounty', c.bounty], ['shop', c.shop]] as const) if (v !== null && v !== undefined) home[k] = v;
   out[`jg_rt_${LEGACY_HOME}`] = JSON.stringify(home);
   for (const [id, m] of Object.entries(c.maps)) if (id !== LEGACY_HOME && /^[a-z0-9_]{1,32}$/.test(id) && Object.keys(m).length) out[`jg_rt_${id}`] = JSON.stringify(m);

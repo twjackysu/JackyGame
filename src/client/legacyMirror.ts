@@ -32,6 +32,12 @@ export function mirrorRecord(rec: Record<string, unknown>, v: CharacterView, fie
     const oldEq = rec.equip && typeof rec.equip === 'object' ? (rec.equip as Record<string, unknown>) : {};
     const sameEq = Object.keys(oldEq).length === Object.keys(equip).length && Object.keys(equip).every((k) => JSON.stringify(oldEq[k]) === JSON.stringify(equip[k]));
     if (!sameEq) out.equip = equip;
+    // 怪物卡片收藏（R3）跟著行囊走（插卡會同時改裝備與收藏）
+    const cards = v.cards ?? {};
+    if (JSON.stringify(rec.cards ?? {}) !== JSON.stringify(cards)) {
+      if (Object.keys(cards).length) out.cards = cards;
+      else delete out.cards;
+    }
   }
   if (fields.includes('wallet') && spentChanged) out.spent = spent;
   if (fields.includes('skills')) Object.assign(out, { skills: v.skills, variants: v.variants });

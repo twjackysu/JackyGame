@@ -236,7 +236,7 @@ describe('獨特效果裝備：引擎與伺服器', () => {
         expect(gear?.unique).toBe(d.unique);
         if (d.unique) {
           uniq++;
-          expect(d.rarity).toBe(3);
+          expect(d.rarity).toBeGreaterThanOrEqual(3);
           expect(UNIQUE_POOLS.mistwood).toContain(d.unique);
         }
       }

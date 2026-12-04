@@ -504,7 +504,7 @@ export interface Chest {
 export const CHEST_RULES = { openUnits: 1.3, hintUnits: 6 } as const;
 
 /** 地面掉落（design/20 B5 的最小版本）：金幣、強化粉塵、強化結晶、HP 藥水 */
-export type LootId = 'gold' | 'dust' | 'crystal' | 'potion' | 'gear';
+export type LootId = 'gold' | 'dust' | 'crystal' | 'potion' | 'gear' | 'card';
 export interface GroundItem {
   id: number;
   kind: LootId;
@@ -686,6 +686,8 @@ export interface BattleState extends PlayerCtl {
   enhance?: { level: number; baseAtk: number };
   /** 這場撿到的裝備（掉落物 id、稀有度、物品等級）；畫面層用種子產生實際數值 */
   gearGot?: { id: number; rarity: Rarity; ilvl: number }[];
+  /** 這場撿到的怪物卡片（R3；卡片 id，照撿到的順序） */
+  cardsGot?: string[];
   /** 這場撿到的東西 */
   loot?: Partial<Record<LootId, number>>;
   /** 這場打倒過的 Boss（defId，首殺劇情旗標用） */

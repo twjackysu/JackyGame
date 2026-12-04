@@ -55,6 +55,8 @@ export interface CharacterView {
   maps: Record<string, MapProgressView>;
   /** 路上的相遇選過哪些（第 147 輪；id → take／spare／thanked，沒選過任何一個就沒有這個欄位） */
   encounters?: Record<string, string>;
+  /** 怪物卡片收藏（R3；沒插的卡：卡片 id → 張數，沒有＝一張都沒有） */
+  cards?: Record<string, number>;
   items: ItemView[];
 }
 
@@ -198,8 +200,10 @@ export interface WarehouseView {
 
 /** loot.claim 的一筆掉落（D-307）：金幣／粉塵／結晶入錢包；裝備進行囊（itemId），行囊滿了自動分解成粉塵（salvaged） */
 export interface LootDropView {
-  kind: 'gold' | 'dust' | 'crystal' | 'potion' | 'gear';
+  kind: 'gold' | 'dust' | 'crystal' | 'potion' | 'gear' | 'card';
   amount: number;
+  /** 掉的怪物卡片 id（kind 'card'，R3） */
+  card?: string;
   rarity?: 1 | 2 | 3 | 4 | 5;
   /** 這件帶的獨特效果 id（P3-a2；伺服器擲的） */
   unique?: string;

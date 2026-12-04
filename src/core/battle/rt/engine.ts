@@ -4,7 +4,7 @@ import { AFFIX_ATTACKS, ARENA_CHARGE, DODGE_REFUND_PCT, ENEMIES, STAGES, WEAPONS
 import { autoPick, cleanAutoSkills } from './auto';
 import { BLESS_GAMBLE, BLESS_RULES, EFFECT_IDS, EFFECTS, RUN_RULES, blessNeed, effectDef, gambleCursePct, learnCardId, mergeEffectMods, runOwns, runXpToNext, tryVariantId, upCardId, type EffectBurst, type EffectDef } from './effects';
 import { pvpCc, pvpDamage, pvpMaxHp } from './pvp';
-import { HIDDEN_GROUP, killXp, RIOT_GROUP, SURV_GROUP, rollEnemyLoot, type LootContext } from './loot';
+import { HIDDEN_GROUP, killXp, RIOT_GROUP, SURV_GROUP, rollEnemyLoot, cardOfDrop, type LootContext } from './loot';
 import type { Action, AreaAttack, EliteAffix, BattleCommand, BattleEvent, BattleState, EnemyDefinition, GroundItem, LootId, PlayerCtl, PlayerDefinition, Shape, SkillDefinition, SkillHit, SkillMod, SpawnGroup, StageDefinition, StageHazard, StageVent, StatusApply, StatusId, Unit } from './types';
 import { AGGRO_RULES, aggroUnitsOf, CAMPFIRE_RULES, CHEST_RULES, GUARD_PCT_PER_POINT, ELITE_AFFIX_IDS, ELITE_AFFIXES, LOOT_RULES, MAP_AI_LIMITS, RESPAWN_MIN_PLAYER_UNITS, SKILL_MOD_CAPS, STATUS_RULES, TICKS_PER_SEC, UNIT, sec } from './types';
 import { cellIndex, clearLine, flowField, gridOf, nextWaypoint } from './path';
@@ -351,6 +351,12 @@ function processPickup(s: BattleState): void {
       const c = ctlOf(s, p);
       if (c.potions >= carry) return true;
       c.potions = Math.min(carry, c.potions + it.amount);
+    }
+    if (it.kind === 'card') {
+      const id = cardOfDrop(it.amount);
+      if (id) (s.cardsGot ??= []).push(id);
+      emit(s, { tick: s.tick, type: 'pickup', item: it.id, kind: it.kind, amount: it.amount });
+      return false;
     }
     if (it.kind === 'gear') {
       (s.gearGot ??= []).push({ id: it.id, rarity: it.rarity ?? 1, ilvl: it.amount });

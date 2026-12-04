@@ -25,7 +25,7 @@ export const migrateHandlers: Pick<HandlerTable, 'migrate.legacy' | 'migrate.syn
       ...Object.entries(L.equip).map(([slot, g]) => ({ location: `equip:${slot}`, pos: 0, bound: false, gear: g })),
       ...L.bag.map((g, i) => ({ location: 'bag', pos: i, bound: false, gear: g })),
     ];
-    const c = await createCharacter(ctx, { slot: 0, name: '旅人', weapon: L.weapon, level: L.level, xp: L.xp, stats: L.stats, skills: L.skills, variants: L.variants, bounty: L.bounty, shop: L.shop, maps: L.maps, story: L.story, items, wallet: L.wallet }, 'migrate');
+    const c = await createCharacter(ctx, { slot: 0, name: '旅人', weapon: L.weapon, level: L.level, xp: L.xp, stats: L.stats, skills: L.skills, variants: L.variants, bounty: L.bounty, shop: L.shop, maps: L.maps, story: L.story, items, wallet: L.wallet, cards: L.cards }, 'migrate');
     await ctx.r.accounts.put({ ...acc, migratedAt: ctx.clock.now(), activeCharacterId: c.id });
     await ctx.r.audit.add({ accountId: ctx.accountId, action: 'migrate.legacy', detail: JSON.stringify({ empty: isLegacyEmpty(snap), keys: Object.keys(snap).length, items: items.length, skipped: L.skipped }), at: ctx.clock.now() });
     return { migrated: true, characterId: c.id, items: items.length, wallet: L.wallet, skipped: L.skipped };
@@ -59,7 +59,7 @@ export const migrateHandlers: Pick<HandlerTable, 'migrate.legacy' | 'migrate.syn
     const bal = await ctx.r.wallets.balances(c0.id);
     for (const cur of CURRENCIES) if (L.wallet[cur] !== bal[cur]) await ctx.r.wallets.apply(c0.id, cur, L.wallet[cur] - bal[cur], 'sync');
     const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-    const next = { ...c0, weapon: L.weapon, level: L.level, xp: L.xp, stats: L.stats, skills: L.skills, variants: L.variants, bounty: L.bounty, shop: L.shop, maps: L.maps, story: L.story };
+    const next = { ...c0, weapon: L.weapon, level: L.level, xp: L.xp, stats: L.stats, skills: L.skills, variants: L.variants, bounty: L.bounty, shop: L.shop, maps: L.maps, story: L.story, ...(Object.keys(L.cards).length || c0.cards ? { cards: L.cards } : {}) };
     const c = same(next, c0) ? c0 : await ctx.r.characters.save(next);
     return characterView(ctx.r, c);
   },

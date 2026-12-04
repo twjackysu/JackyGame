@@ -3,6 +3,7 @@
 import type { SkillMod } from './types';
 import { GUARD_PCT_PER_POINT, SKILL_MOD_CAPS } from './types';
 import { EFFECTS } from './effects';
+import { CARDS, cardName, cardText, equippedCards, isCardId } from './cards';
 
 export type GearSlot = 'weapon' | 'head' | 'body' | 'hands' | 'ring' | 'amulet';
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'head', 'body', 'hands', 'ring', 'amulet'];
@@ -57,6 +58,8 @@ export interface RtGear {
   night?: boolean;
   /** 獨特效果（P3，D-354）：效果池 effects.ts 的固定效果 id；穿上就有（同一個效果穿兩件不疊加） */
   unique?: string;
+  /** 插的怪物卡片（R3，cards.ts）：卡片 id；孔數照品質（傳說 2、其他 1），同名卡不疊加 */
+  cards?: string[];
 }
 
 /** 是不是能放在裝備上的獨特效果 id（只收效果池的固定效果；「試招」那種動態 id 不行） */
@@ -292,6 +295,11 @@ export function gearStats(items: (RtGear | undefined | null)[]): GearStats {
     s.def += Math.round((g.base.def ?? 0) * m);
     for (const a of g.affixes) s[a.stat] += a.value;
   }
+  // 卡片（R3）：身上同名的卡只算一次
+  for (const id of equippedCards(items)) {
+    const c = CARDS[id]!;
+    s[c.stat] += c.value;
+  }
   return s;
 }
 
@@ -325,6 +333,7 @@ export function gearLines(g: RtGear, names: Record<string, string> = SPECIAL_SKI
   // 獨特效果（P3-a2）：兩行——名字一行、說明一行（說明裡的 {技能欄} 換成這把武器的招式名）
   const fx = g.unique ? EFFECTS[g.unique] : undefined;
   if (fx) out.push(`★ 獨特效果「${fx.name}」`, fx.desc.replace(/\{(\w+)\}/g, (m0, k: string) => names[k] ?? m0));
+  for (const id of g.cards ?? []) if (CARDS[id]) out.push(`◆ ${cardName(id)}：${cardText(id)}`);
   return out;
 }
 
@@ -418,5 +427,6 @@ export function isGear(x: unknown): x is RtGear {
   if (!g.affixes.every((a) => !!a && typeof a === 'object' && typeof a.stat === 'string' && a.stat in AFFIX_NAME && fin(a.value))) return false;
   if (g.special !== undefined && !(g.special && typeof g.special.skill === 'string' && typeof g.special.kind === 'string' && fin(g.special.value))) return false;
   if (g.unique !== undefined && !isUniqueId(g.unique)) return false;
+  if (g.cards !== undefined && !(Array.isArray(g.cards) && g.cards.length <= TIER[gearTier(g)].cardSlots && g.cards.every(isCardId) && new Set(g.cards).size === g.cards.length)) return false;
   return true;
 }

@@ -19,6 +19,8 @@ export interface CharacterSeed {
   story: Record<string, string>;
   items: { location: string; pos: number; bound: boolean; gear: RtGear | Record<string, unknown> }[];
   wallet: Record<CurrencyId, number>;
+  /** 怪物卡片收藏（R3） */
+  cards?: Record<string, number>;
   /** 競技場段位分（匯入存檔時帶回來；沒有就是起始分） */
   pvpRating?: number;
 }
@@ -41,6 +43,7 @@ export async function createCharacter(ctx: Ctx, seed: CharacterSeed, reason: str
     maps: seed.maps,
     story: seed.story,
     ...(seed.pvpRating === undefined ? {} : { pvpRating: seed.pvpRating }),
+    ...(seed.cards && Object.keys(seed.cards).length ? { cards: seed.cards } : {}),
     createdAt: now,
     version: 0,
   });

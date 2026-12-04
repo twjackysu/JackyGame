@@ -9,7 +9,8 @@ import { SFX } from '../../audio/sfx';
 import { SKILLS, STAGES } from '../../core/battle/rt/data';
 import { activeHazards, inHazard, attacksOf, chosenVariants, createBattle, setAutoSkills, enemiesOf, isSolidAt, playerDef, playerOf, setBossFury, setEffects, setGearBonus, LAIR_GRACE_TICKS, setSkillMods, setSkillVariants, skillDef, skillShape, step, ventLeft, xpToNext } from '../../core/battle/rt/engine';
 import { RARITY_COLOR, UNIQUE_COLOR, UNIQUE_IDS, genGear, gearColor, gearTier, type Rarity, type RtGear } from '../../core/battle/rt/gear';
-import { uniquePoolOf } from '../../core/battle/rt/loot';
+import { cardOfDrop, uniquePoolOf } from '../../core/battle/rt/loot';
+import { CARDS, CARD_ROLE_COLOR, addCard, cardName, cardText, cleanCards } from '../../core/battle/rt/cards';
 import { openCodexPanel } from '../ui/codexPanel';
 import { bonusOf, isUpgrade, openRtBagPanel, type BagState } from '../ui/rtBagPanel';
 import { openRtShopPanel } from '../ui/rtShopPanel';
@@ -313,6 +314,8 @@ export class RtBattleScene extends Phaser.Scene {
   private editing: { drag: number | null; sx: number; sy: number; moved: boolean; pick: number | null; ui: Phaser.GameObjects.Container } | null = null;
   /** 大地圖的獨立紀錄：上次寫進 localStorage 時的快照（D-087） */
   private saved: RunSnap = EMPTY_SNAP;
+  /** 這場撿到的卡片（s.cardsGot）已經寫進紀錄幾張（R3，離線版） */
+  private cardsSaved = 0;
   private bossTimed = false;
   /** 行囊與身上裝備（D-091；只有正式大地圖） */
   private bagSt: BagState = { bag: [], equip: {} };
@@ -607,6 +610,7 @@ export class RtBattleScene extends Phaser.Scene {
     if (this.tracked && !this.bot) onlineLoot.start(this.stageId, !!this.s.night, loadWeapon(), (done, defId, drops) => this.onlineBounty(done, defId, drops), this.runMode);
     this.ctl = loadControls();
     this.saved = EMPTY_SNAP;
+    this.cardsSaved = 0;
     this.bossTimed = false;
     this.editing = null;
     if (this.tracked) {
@@ -1201,13 +1205,19 @@ export class RtBattleScene extends Phaser.Scene {
       rec.coin = base.coin;
       rec.dust = base.dust;
       rec.crystal = base.crystal;
-    } else if (this.s.prog) {
-      rec.level = this.s.prog.level;
-      rec.xp = this.s.prog.xp;
+    } else {
+      if (this.s.prog) {
+        rec.level = this.s.prog.level;
+        rec.xp = this.s.prog.xp;
+      }
+      // 怪物卡片（R3）：這場新撿到的進收藏（線上版由伺服器 loot.claim 記）
+      const got = this.s.cardsGot ?? [];
+      if (got.length > this.cardsSaved) rec.cards = got.slice(this.cardsSaved).reduce((bk, id) => addCard(bk, id), cleanCards(rec.cards));
     }
     if (this.s.campfireId) rec.fire = this.s.campfireId; // D-230
     saveRecord(this.stageId, rec);
     this.saved = now;
+    this.cardsSaved = this.s.cardsGot?.length ?? 0;
     this.coinBase = coinOf(rec);
     this.dustBase = walletOf(rec).dust;
   }
@@ -1464,6 +1474,7 @@ export class RtBattleScene extends Phaser.Scene {
     // 伺服器擲的金幣／粉塵／結晶（第 151 輪）：本機撿到的不飄字了，改飄伺服器給的（跟 HUD 一致）
     drops.forEach((d, i) => {
       if (d.kind === 'gold' || d.kind === 'dust' || d.kind === 'crystal') this.time.delayedCall(i * 120, () => this.scene.isActive() && this.pickupFloat(d.kind, d.amount));
+      else if (d.kind === 'card' && d.card) this.announceCard(d.card);
     });
     drops.forEach((d, i) => {
       if (d.kind !== 'gear' || !d.itemId) return;
@@ -1532,6 +1543,16 @@ export class RtBattleScene extends Phaser.Scene {
   /** 這一場第 itemId 件掉落的實際裝備（種子＝這一趟＋掉落序號，掉在地上時和撿起來時算出來是同一件） */
   private gearFor(itemId: number, rarity: Rarity, ilvl: number, uq: number): RtGear {
     return genGear((Math.imul(this.runSalt, 31) + itemId * 2246822519) >>> 0, rarity, ilvl, { night: !!this.s.night, region: this.stageId, uniquePct: uq, uniquePool: uniquePoolOf(this.stageId) });
+  }
+  /** 撿到怪物卡片（R3）：卡框色大字＋小卡從頭上飄起 */
+  private announceCard(id: string): void {
+    const cd = CARDS[id];
+    if (!cd) return;
+    const p = playerOf(this.s);
+    const col = `#${CARD_ROLE_COLOR[cd.role].toString(16).padStart(6, '0')}`;
+    SFX.uniqueDrop();
+    shockRing(this, this.sx(p.x), this.sy(p.y), CARD_ROLE_COLOR[cd.role], 150, 500, 6);
+    bigText(this, GAME_WIDTH / 2, 470, `獲得 ${cardName(id)}！\n${cardText(id)}（到鐵匠插在裝備上）`, col, 32, 1800);
   }
   /** 地上哪幾件是獨特裝備（P3-b：掉下來就看得出來；線上版由伺服器擲，地上看不出來） */
   private uniqueOnGround = new Set<number>();
@@ -3801,6 +3822,13 @@ export class RtBattleScene extends Phaser.Scene {
         this.killSprite(e.id);
       } else if (e.type === 'pickup' && e.kind === 'gear') {
         this.gotGear(e.item, e.rarity ?? 1, e.amount, e.uq ?? 0);
+      } else if (e.type === 'pickup' && e.kind === 'card') {
+        // 怪物卡片（R3）：離線版存進收藏；線上版由伺服器擲（loot.claim 回來時公告）
+        const id = cardOfDrop(e.amount);
+        if (id && this.tracked && !import.meta.env.VITE_SERVER_URL) {
+          this.persist();
+          this.announceCard(id);
+        }
       } else if (e.type === 'pickup') {
         // 線上版（第 151 輪）：金幣／粉塵／結晶是伺服器擲的（loot.claim 回來時在 onlineBounty 飄字）；本機撿到的數字不準、被拒時更不該飄
         if (import.meta.env.VITE_SERVER_URL && this.tracked && !this.bot && e.kind !== 'potion') continue;
@@ -4672,6 +4700,18 @@ export class RtBattleScene extends Phaser.Scene {
         g.fillStyle(0x000000, 0.5).fillCircle(ix, iy - 4, 17);
         g.lineStyle(3, col, 1).strokeCircle(ix, iy - 4, 17);
         g.fillStyle(col, 1).fillRect(ix - 2, iy - 17, 4, 18).fillRect(ix - 8, iy + 0, 16, 3);
+      } else if (it.kind === 'card') {
+        // 怪物卡片（R3）：直立的小卡＋卡框色光柱（小怪銀、精英青、首領金）
+        const cd = CARDS[cardOfDrop(it.amount) ?? ''];
+        const col = cd ? CARD_ROLE_COLOR[cd.role] : 0xc8d0d8;
+        if (!popping) {
+          const a = 0.3 + 0.12 * Math.sin(now / 180 + it.id);
+          g.fillStyle(col, a).fillRect(ix - 6, iy - 170, 12, 170);
+        }
+        g.fillStyle(0x1a1420, 1).fillRoundedRect(ix - 13, iy - 22, 26, 36, 4);
+        g.lineStyle(3, col, 1).strokeRoundedRect(ix - 13, iy - 22, 26, 36, 4);
+        g.fillStyle(col, 0.9).fillCircle(ix, iy - 8, 7);
+        g.fillStyle(col, 0.6).fillRect(ix - 8, iy + 4, 16, 3);
       } else if (it.kind === 'crystal') {
         g.fillStyle(0xc080ff, 1).fillTriangle(ix, iy - 20, ix - 13, iy, ix + 13, iy).fillTriangle(ix, iy + 14, ix - 13, iy, ix + 13, iy);
         g.lineStyle(2, 0xffffff, 0.7).lineBetween(ix - 4, iy - 10, ix, iy - 17);

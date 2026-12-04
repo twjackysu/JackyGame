@@ -10,7 +10,8 @@ import { genGear, isGear, type RtGear } from '../../core/battle/rt/gear';
 import { furyOpenBy, stageDef, worldNightOpen, worldStageOpen } from '../../core/battle/rt/maps/world';
 import { xpToNext } from '../../core/battle/rt/engine';
 import { TICKS_PER_SEC } from '../../core/battle/rt/types';
-import { isStageBoss, killCap, killSource, killXp, msToTicks, rollEnemyLoot, uniquePoolOf, validKill, type LootContext } from '../../core/battle/rt/loot';
+import { cardOfDrop, isStageBoss, killCap, killSource, killXp, msToTicks, rollEnemyLoot, uniquePoolOf, validKill, type LootContext } from '../../core/battle/rt/loot';
+import { addCard, cleanCards } from '../../core/battle/rt/cards';
 import { addWithAutoSalvage } from '../../core/meta/bag';
 import { bountyKill, cleanBounties } from '../../core/meta/bounty';
 import { ApiError } from '../../net/protocol';
@@ -150,10 +151,20 @@ export const lootHandlers: Pick<HandlerTable, 'battle.start' | 'loot.claim' | 'l
     let st = inv.st;
     let pos = frontPos(inv);
     let dust = 0;
+    const gotCards: string[] = [];
     for (const d of rolled) {
       if (d.kind === 'gold') await ctx.r.wallets.apply(c.id, 'coin', d.amount, 'loot', b.id);
       else if (d.kind === 'dust') dust += d.amount;
       else if (d.kind === 'crystal') await ctx.r.wallets.apply(c.id, 'crystal', d.amount, 'loot', b.id);
+      else if (d.kind === 'card') {
+        // 怪物卡片（R3）：進角色的收藏；amount 換成 1、id 放 card
+        const id = cardOfDrop(d.amount);
+        if (id) {
+          d.card = id;
+          gotCards.push(id);
+        }
+        d.amount = 1;
+      }
       else if (d.kind === 'gear') {
         const g = genGear(Math.floor(ctx.rng() * 4294967296) >>> 0, d.rarity ?? 1, d.amount, { night: b.night, region: b.stageId, uniquePct: uqOf.get(d) ?? 0, uniquePool: uniquePoolOf(b.stageId) });
         if (g.unique) d.unique = g.unique;
@@ -211,6 +222,7 @@ export const lootHandlers: Pick<HandlerTable, 'battle.start' | 'loot.claim' | 'l
       const mp = cur.maps[b.stageId] ?? {};
       next.maps = { ...cur.maps, [b.stageId]: { ...mp, bossKills: (mp.bossKills ?? 0) + 1, ...(fury ? { furyKills: (mp.furyKills ?? 0) + 1 } : {}) } };
     }
+    if (gotCards.length) next.cards = gotCards.reduce((bk, id) => addCard(bk, id), cleanCards(cur.cards));
     await ctx.r.characters.save(next);
     return { drops: rolled, xp, bounty, character: await freshView(ctx, c.id) };
   },

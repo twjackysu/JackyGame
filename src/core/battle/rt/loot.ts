@@ -3,6 +3,7 @@
 // - 伺服器 loot.claim（26-security §3.1）：rand＝伺服器自己的亂數，place 只記下來（不用位置）。客戶端只能說「我打倒了誰、在哪一群」，數量與稀有度由這裡決定。
 import { ENEMIES } from './data';
 import { GEAR_ILVL_MAX, UNIQUE_IDS, type Rarity } from './gear';
+import { CARD_IDS, rollCard } from './cards';
 import { stageDef } from './maps/world';
 import { TICKS_PER_SEC, type LootId, type StageDefinition } from './types';
 
@@ -143,7 +144,15 @@ export function rollEnemyLoot(c: LootContext, rand: () => number, place: LootPla
       put('gear', ilvl, rar, rar >= 3 ? (first && k === 0 ? UNIQUE_DROP.first : uq) || undefined : undefined);
     }
   }
+  // 怪物卡片（R3，cards.ts）：有卡的怪每次都擲一次；amount＝CARD_IDS 的索引 + 1（cardOfDrop 換回 id）
+  if (st?.loot) {
+    const card = rollCard(c.defId, { night: c.night, affix: c.affix, hidden: g0 === HIDDEN_GROUP }, rand);
+    if (card) put('card', CARD_IDS.indexOf(card) + 1);
+  }
 }
+
+/** 地上的卡片（kind 'card'）的 amount → 卡片 id */
+export const cardOfDrop = (amount: number): string | undefined => CARD_IDS[amount - 1];
 
 /**
  * 伺服器檢查「這張圖真的會有這隻怪、在這一群」（26-security §3.1）：群組要存在而且是這種怪；

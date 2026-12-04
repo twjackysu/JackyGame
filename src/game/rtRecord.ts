@@ -48,6 +48,8 @@ export interface RtRecord {
   spent?: { dust?: number; crystal?: number; coin?: number };
   /** 營火行商的貨架（D-116；形狀由 rtShop.cleanShop 檢查） */
   shop?: unknown;
+  /** 怪物卡片收藏（R3；形狀由 cards.cleanCards 檢查） */
+  cards?: unknown;
 }
 
 /** 手上可以用的粉塵與結晶 */

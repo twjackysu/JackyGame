@@ -42,6 +42,8 @@ export interface CharacterRow {
   pvpSeason?: string;
   /** 拍賣所「賣出通知」看到哪裡（掛單 closedAt；第 149 輪 market.mine 的 news）。沒有＝還沒看過拍賣所 */
   marketSeenAt?: number;
+  /** 怪物卡片收藏（R3；core/battle/rt/cards.ts 的 CardBook，讀的時候用 cleanCards 檢查） */
+  cards?: Record<string, number>;
   /** 進行中的 PvE 戰鬥（battle.start 存、loot.claim 更新；JSON 字串，第 146 輪 D-307）。一個角色同時只有一場 */
   pveBattle?: string;
   createdAt: number;

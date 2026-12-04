@@ -1,6 +1,7 @@
 // 資料表列 → 回給客戶端的 View
 import type { AccountView, CharacterView } from '../net/views';
 import { cleanEncounters } from '../core/meta/encounters';
+import { cleanCards } from '../core/battle/rt/cards';
 import type { AccountRow, CharacterRow, Repos } from './repos/types';
 
 function encountersOf(raw: string | undefined): Record<string, string> | null {
@@ -31,6 +32,7 @@ export async function characterView(r: Repos, c: CharacterRow): Promise<Characte
     shop: c.shop,
     maps: c.maps,
     ...((e) => (e ? { encounters: e } : {}))(encountersOf(c.story?.jg_encounters)),
+    ...((k) => (Object.keys(k).length ? { cards: k } : {}))(cleanCards(c.cards)),
     items: items.map((i) => ({ id: i.id, location: i.location, pos: i.pos, bound: i.bound, gear: i.gear })),
   };
 }
