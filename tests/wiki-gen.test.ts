@@ -4,6 +4,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ENEMIES, WEAPONS, WEAPON_IDS } from '../src/core/battle/rt/data';
 import { ENH_MAX, GEAR_ILVL_MAX, GEAR_SLOTS, PRO_SPECIAL_PCT, RARITIES, RARITY_NAME, TIER, SLOT_NAME, SPECIAL_KINDS, UNIQUE_IDS, UNIQUE_TITLES, enhanceCost, genGear, type GearSlot, type Rarity } from '../src/core/battle/rt/gear';
+import { CARDS, CARD_DROP_PCT, CARD_IDS, CARD_ROLE_NAME, cardName, cardText } from '../src/core/battle/rt/cards';
 import { AFFIX_ILVL_PLUS, EPIC_SHARE_PCT, HIDDEN_ILVL_PLUS, UNIQUE_DROP, dropIlvlRange, uniqueSources } from '../src/core/battle/rt/loot';
 import { effectDef } from '../src/core/battle/rt/effects';
 import { SKILL_MAX_RANK, SKILL_TREE } from '../src/core/meta/skills';
@@ -87,6 +88,10 @@ function gearPage(): string {
   s += `- **哪裡掉**（每件稀有／史詩升成傳說的機率）：帶詞綴的精英 ${UNIQUE_DROP.elite}%、Boss ${UNIQUE_DROP.boss}%、隱藏精英 ${UNIQUE_DROP.hidden}%、暴怒 Boss ${UNIQUE_DROP.fury}%；深夜各 +${UNIQUE_DROP.nightPlus}%。小怪不掉。\n`;
   s += '- **每張圖第一次打倒 Boss**：保底的那件一定是傳說。\n';
   s += '- 暴怒 Boss 一次掉 2～3 件稀有，所以最划算；每張圖只掉自己那四條。\n\n';
+  s += '## 怪物卡片（◆）\n每種怪一張卡，打倒時偶爾掉（遠征裡小怪每 4 隻才擲一次戰利品）。到據點鐵匠的「插卡」頁插在裝備上：普通～史詩 1 孔、傳說 2 孔；**插上就拔不下來**；身上同名的卡只算一次。圖書館「怪物」頁看收集進度。\n\n';
+  s += `掉率：小怪 ${CARD_DROP_PCT.minion}%、精英 ${CARD_DROP_PCT.elite}%、首領 ${CARD_DROP_PCT.boss}%（隱藏精英照首領算）；帶詞綴的精英、深夜各 ×1.5。\n\n| 卡片 | 種類 | 效果 |\n|---|---|---|\n`;
+  for (const id of CARD_IDS) s += `| ${cardName(id)} | ${CARD_ROLE_NAME[CARDS[id]!.role]} | ${cardText(id)} |\n`;
+  s += '\n';
   s += '| 效果 | 裝備名字 | 作用（以長劍的招式名為例） | 哪張圖掉 |\n|---|---|---|---|\n';
   for (const id of UNIQUE_IDS) {
     const d = effectDef(id, 'sword')!;
