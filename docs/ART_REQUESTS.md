@@ -38,32 +38,23 @@
   - 驗收：跟 `enemy_mist_wolf` 放在一起畫風不衝突；比霧狼小一號。
 
 ## 需求清單（待產）
-- **R-034～R-043　據點 NPC 全身立繪 `npc_body_<id>`**（D-427；Jacky 12/3「NPC 要看起來真的在畫面裡，不要用圈圈代替」）。現在的備援＝圓形頭像（`npc_hub_<id>`）。檔案到了據點就自動換成站在地上的全身圖（高 230px 左右、腳底對齊地面、會面向營火、照火光染色）。
-  - Positive：`<角色描述>, single character, full body standing, three-quarter view, feet visible, anime gacha game character art, thick dark clean outline, cel shading, vibrant colors, warm campfire rim light from one side, centered, plain flat white background`
-  - Negative：共用＋`bust, portrait, cropped feet, sitting, multiple people, weapon pointing at viewer`
-  - 尺寸 832×1216（直的）；匯入：去背 → 高 512 px WebP，檔名 `art-inbox/npc_body_<id>.png`。
-  - 驗收：腳底在圖的最下面（不要留一大塊空白）；和主角 `hero_sword` 放在一起畫風、大小比例不衝突（大約和主角一樣高）。
-  - R-034 `npc_body_captain`（遠征隊長）：`a seasoned silver-haired female expedition captain in a dark leather coat with a short cape, map case at her hip, confident stance`
-  - R-035 `npc_body_shop`（行商）：`a friendly middle-aged traveling merchant with round glasses and a wide-brim hat, big backpack stuffed with goods, holding a small lantern`
-  - R-036 `npc_body_smith`（鐵匠）：`a burly red-bearded blacksmith with a leather apron and rolled-up sleeves, holding a forging hammer over his shoulder`
-  - R-037 `npc_body_skill`（技能導師）：`an elderly sword master in flowing purple-trimmed robes, long white braid, one hand resting on a sheathed katana`
-  - R-038 `npc_body_weapon`（武器架）：`a wooden weapon rack standing on the ground holding a sword, a longbow and a wooden staff, small banner on top (object, no person)`
-  - R-039 `npc_body_market`（拍賣所）：`a cheerful young auctioneer woman in a vest and bow tie, holding a small gavel, standing behind a short wooden podium`
-  - R-040 `npc_body_trade`（交易）：`a calm young courier with a satchel and scarf, holding out a wrapped package with both hands`
-  - R-041 `npc_body_vault`（倉庫）：`a sturdy dwarf-like storehouse keeper with a ring of keys on his belt, standing next to a large iron-bound chest`
-  - R-042 `npc_body_arena`（競技場）：`a muscular arena herald in light plate armor with a red sash, holding a round shield and a horn`
-  - R-043 `npc_body_codex`（圖書館員）：`a gentle bespectacled librarian girl in a long scholar robe, hugging a thick glowing book, a few floating pages around her`
-- **R-044　據點背景放大 `bg_hub_camp`（同一個 key）**：據點變成可以捲動的大地圖（寬 1440，D-427），現在的 832×1216 被放大 1.7 倍、看起來糊。請用同一張圖 img2img／放大到約 1664×2432（denoise 0.3 左右，構圖不要變：營火在 48%／28%），存 WebP < 1 MB。
-- 據點其他 NPC 的圓形頭像（`npc_hub_<id>`）先不用排：全身立繪到了就用不到。
+（目前沒有待產的項目。）
 
 ### 產圖筆記（12/3）
 - NPC 頭像：rembg（isnet-anime）去背 → 從頭頂往下裁正方形（約 75% 寬）→ 圓形遮罩、圓內墊暗棕底 → 256×256 WebP。`seal()` 直接把整張縮進圓章，所以圖本身就要是圓的。
 - 怪物：rembg 去背 → 翻成朝右 → 高 360 px WebP。
 - **背景構圖 SDXL 不聽**（寫「營火在上方」照樣畫在中間）：改用「把好看的那張往上裁、下半部補沒有火的草地 → img2img（denoise 0.58）融合」。需要指定位置的背景都照這個做。
 
+### 產圖筆記（12/4：全身立繪與背景放大）
+- **全身立繪的 prompt 不要寫「campfire rim light」**：SDXL 會在背景到處畫火。白底要加權重：Positive 開頭放 `(plain flat white background:1.4), (isolated character:1.2)`，Negative 放 `(scenery:1.4), (background objects:1.3), fire, flames, floor, ground, shadow on ground, character sheet`——這樣產出來幾乎都是乾淨白底。
+- 去背：rembg isnet-anime → 只留最大的一塊（丟掉旁邊的碎片）→ 底部 12% 的半透明灰色像素清掉（地上的影子）→ 高 512 px WebP。BiRefNet 比較準，但雲端 7 GB 記憶體跑不動。
+- 背景放大（R-044）：ImageScale lanczos 2× → VAEEncodeTiled（512／64）→ KSampler denoise 0.3、24 步 → VAEDecodeTiled。Jacky 的 8 GB 顯卡跑 1664×2432 約 2 分鐘，構圖不變、細節變銳利。
+
 ## 已完成（prompt 見 git 歷史）
 | 編號 | 工具 | 檔名 | 用在 |
 |---|---|---|---|
+| R-034～R-043 | ComfyUI SDXL | `npc_body_captain`／`shop`／`smith`／`skill`／`weapon`／`market`／`trade`／`vault`／`arena`／`codex` | 據點 NPC 全身立繪（12/4） |
+| R-044 | ComfyUI SDXL（2× 放大＋denoise 0.3） | `bg_hub_camp` | 據點背景 1664×2432（12/4） |
 | R-030 | ComfyUI SDXL（img2img 調構圖） | `bg_hub_camp` | 據點「燼火營地」背景：營火在上方、下半部暗草地（12/3） |
 | R-031～033 | ComfyUI SDXL | `npc_hub_captain`／`npc_hub_shop`／`npc_hub_smith` | 據點的遠征隊長、行商、鐵匠圓形頭像（12/3） |
 | R-022 | ComfyUI SDXL | `enemy_wolf_pup` | 小狼（狼王召喚的），取代霧狼染淡藍（12/3） |
