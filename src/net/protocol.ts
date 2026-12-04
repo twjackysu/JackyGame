@@ -51,6 +51,7 @@ export interface Api {
   'inventory.equip': { params: { characterId: string; itemId: string }; result: CharacterView; write: true };
   'inventory.unequip': { params: { characterId: string; slot: string }; result: CharacterView; write: true };
   'inventory.salvage': { params: { characterId: string; itemId: string }; result: { dust: number; character: CharacterView }; write: true };
+  'card.socket': { params: { characterId: string; itemId: string; cardId: string }; result: CharacterView; write: true };
   'enhance.do': { params: { characterId: string; itemId: string }; result: { ok: boolean; enh: number; character: CharacterView }; write: true };
   // 技能點（core/meta/skills.ts）：點數伺服器依等級算
   'skills.add': { params: { characterId: string; skill: string }; result: CharacterView; write: true };
@@ -130,6 +131,7 @@ export const WRITE_METHODS: ReadonlySet<Method> = new Set<Method>([
   'inventory.unequip',
   'inventory.salvage',
   'enhance.do',
+  'card.socket',
   'shop.open',
   'shop.buy',
   'shop.buyGoods',

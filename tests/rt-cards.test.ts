@@ -107,3 +107,29 @@ describe('怪物卡片：伺服器 loot.claim', () => {
     expect(r.character.cards).toEqual({ wolf: 1 });
   });
 });
+
+describe('怪物卡片：伺服器 card.socket', () => {
+  it('收藏扣一張、裝備多一張；沒有的卡、同名、孔滿都拒絕', async () => {
+    const { GameServer } = await import('../src/server/GameServer');
+    const { GameClient } = await import('../src/client/GameClient');
+    const { LocalTransport } = await import('../src/net/LocalTransport');
+    const { FakeClock, SeqIds } = await import('../src/server/clock');
+    const { openMemoryDb } = await import('../src/server/db/memory/MemoryDb');
+    const db = await openMemoryDb(() => 0);
+    const server = new GameServer({ db, auth: { resolve: async (t?: string) => t ?? 'anon' }, clock: new FakeClock(), ids: new SeqIds(), local: true, rng: () => 0 });
+    let n = 0;
+    const a = new GameClient(new LocalTransport((j) => server.handle(j)), { token: 'sock', timeoutMs: 15000, retries: 1, newRequestId: () => `s${++n}` });
+    const leg = genGear(9, 5, 6, { slot: 'body' });
+    const snap = { jg_rt_mistwood: JSON.stringify({ level: 3, bag: [leg], cards: { wolf: 2, wolf_pup: 1 } }) };
+    await a.call('migrate.legacy', { snapshot: snap });
+    const me = (await a.call('character.list', {}))[0]!;
+    const item = me.items.find((i) => (i.gear as { uid: string }).uid === leg.uid)!;
+    const v = await a.call('card.socket', { characterId: me.id, itemId: item.id, cardId: 'wolf' });
+    expect((v.items.find((i) => i.id === item.id)!.gear as { cards: string[] }).cards).toEqual(['wolf']);
+    expect(v.cards).toEqual({ wolf: 1, wolf_pup: 1 });
+    await expect(a.call('card.socket', { characterId: me.id, itemId: item.id, cardId: 'wolf' })).rejects.toThrow();
+    await expect(a.call('card.socket', { characterId: me.id, itemId: item.id, cardId: 'alpha_wolf' })).rejects.toThrow();
+    const v2 = await a.call('card.socket', { characterId: me.id, itemId: item.id, cardId: 'wolf_pup' });
+    expect(v2.cards).toEqual({ wolf: 1 });
+  });
+});

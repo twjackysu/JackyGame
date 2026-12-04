@@ -2,11 +2,12 @@
 // 26-security：只接受「意圖」（哪件、哪格）；費用、成功與否、得到多少粉塵全部伺服器算。
 import { enhanceCost, salvageDust } from '../../core/battle/rt/gear';
 import { BAG_MAX, enhanceRoll } from '../../core/meta/bag';
+import { cleanCards, socketCard } from '../../core/battle/rt/cards';
 import { ApiError } from '../../net/protocol';
 import type { HandlerTable } from '../router';
-import { findItem, freshView, frontPos, gearOf, loadInv, slotParam } from './inv';
+import { findItem, freshView, frontPos, gearOf, idParam, loadInv, slotParam } from './inv';
 
-export const inventoryHandlers: Pick<HandlerTable, 'inventory.equip' | 'inventory.unequip' | 'inventory.salvage' | 'enhance.do'> = {
+export const inventoryHandlers: Pick<HandlerTable, 'inventory.equip' | 'inventory.unequip' | 'inventory.salvage' | 'enhance.do' | 'card.socket'> = {
   'inventory.equip': async (ctx, p) => {
     const inv = await loadInv(ctx, p?.characterId);
     const row = findItem(inv, p?.itemId, 'bag');
@@ -35,6 +36,20 @@ export const inventoryHandlers: Pick<HandlerTable, 'inventory.equip' | 'inventor
     await ctx.r.items.delete(row.id);
     await ctx.r.wallets.apply(inv.c.id, 'dust', dust, 'salvage', row.id);
     return { dust, character: await freshView(ctx, inv.c.id) };
+  },
+
+  // 插卡（R3）：規則在 core/battle/rt/cards.ts（孔數、同名不疊加、收藏裡要有）；卡片從收藏扣掉、寫進裝備
+  'card.socket': async (ctx, p) => {
+    const inv = await loadInv(ctx, p?.characterId);
+    const row = findItem(inv, p?.itemId, 'bagOrEquip');
+    const cardId = idParam(p?.cardId, 'cardId');
+    const r = socketCard(gearOf(row), cleanCards(inv.c.cards), cardId);
+    if ('err' in r) throw new ApiError('rejected', r.err);
+    await ctx.r.items.save({ ...row, gear: r.gear as unknown as Record<string, unknown> });
+    const cur = (await ctx.r.characters.get(inv.c.id))!;
+    await ctx.r.characters.save({ ...cur, cards: r.book });
+    await ctx.r.audit.add({ accountId: ctx.accountId, action: 'card.socket', detail: JSON.stringify({ item: row.id, card: cardId }), at: ctx.clock.now() });
+    return freshView(ctx, inv.c.id);
   },
 
   'enhance.do': async (ctx, p) => {

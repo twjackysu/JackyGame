@@ -6,6 +6,7 @@ import { SFX } from '../../audio/sfx';
 import { SWORDSMAN } from '../../core/battle/rt/data';
 import { ENH_MAX, GEAR_SLOTS, SLOT_NAME, enhanceCost, enhanceDiff, enhanceGain, gearLines, gearScore, salvageDust, gearColor, gearTier, gearTierName, type GearSlot, type RtGear } from '../../core/battle/rt/gear';
 import { gearIcon } from '../fx/gearIcons';
+import { CARDS, CARD_ROLE_COLOR, cardName, cardSlots, cardText, type CardBook } from '../../core/battle/rt/cards';
 import { BAG_MAX, bonusOf, equipWith, isUpgrade, unequip, type BagState } from '../rtBag';
 
 export { BAG_MAX, bonusOf, isUpgrade, type BagState } from '../rtBag';
@@ -25,7 +26,7 @@ const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 /** 強化與分解需要的外部資訊（材料錢包、是否在營火旁） */
 export interface BagCtx {
   /** 據點的鐵匠（D-423，Jacky 12/3「強化單獨一個 tab、裝備一個 tab」）：上面兩個分頁，從哪一頁開始 */
-  tab?: 'equip' | 'enhance';
+  tab?: 'equip' | 'enhance' | 'cards';
   wallet: () => { dust: number; crystal: number };
   atFire: () => boolean;
   /** 花材料（負數＝得到）；不夠回 false */
@@ -36,6 +37,9 @@ export interface BagCtx {
   roll?: (g: RtGear) => Promise<{ ok: boolean; gear: RtGear } | null>;
   /** V2（D-285）：穿脫、分解也送給伺服器（規則確定，畫面先照舊做 apply，伺服器結果再寫回）；沒給就只做 apply */
   shadow?: (intent: BagIntent, apply: () => void) => void;
+  /** R3 怪物卡片：收藏（沒插的卡）與插卡（伺服器做；回新的那件，null＝失敗）。有給才有「插卡」分頁 */
+  cards?: () => CardBook;
+  socket?: (g: RtGear, cardId: string) => Promise<RtGear | null>;
 }
 
 export type BagIntent = { kind: 'equip'; uids: string[] } | { kind: 'unequip'; slot: GearSlot } | { kind: 'salvage'; uid: string };
@@ -134,9 +138,10 @@ export function openRtBagPanel(scene: Phaser.Scene, start: BagState, stats: () =
     const items: Phaser.GameObjects.GameObject[] = [scene.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.93).setInteractive()];
     if (tab) {
       // 分頁：裝備（換上／卸下／分解）｜強化（只顯示強化）
-      (['equip', 'enhance'] as const).forEach((k, i) => {
+      const tabs = ctx?.socket ? (['equip', 'enhance', 'cards'] as const) : (['equip', 'enhance'] as const);
+      tabs.forEach((k, i) => {
         const on = tab === k;
-        const b = scene.add.text(-110 + i * 220, -580, t(`bag.tab.${k}`), { fontFamily: TITLE_FONT, fontSize: on ? '40px' : '32px', color: on ? '#1a0f08' : '#e8dcc0', backgroundColor: on ? '#ffd27a' : '#2a2014' }).setOrigin(0.5).setPadding(26, 6, 26, 6).setInteractive({ useHandCursor: true });
+        const b = scene.add.text((i - (tabs.length - 1) / 2) * 220, -580, t(`bag.tab.${k}`), { fontFamily: TITLE_FONT, fontSize: on ? '40px' : '32px', color: on ? '#1a0f08' : '#e8dcc0', backgroundColor: on ? '#ffd27a' : '#2a2014' }).setOrigin(0.5).setPadding(26, 6, 26, 6).setInteractive({ useHandCursor: true });
         b.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
           ev.stopPropagation();
           if (tab === k) return;
@@ -229,13 +234,48 @@ export function openRtBagPanel(scene: Phaser.Scene, start: BagState, stats: () =
     out.push(lines);
     // 第 50 輪：比較／強化／按鈕跟著數值行數往上收（以前固定 y，普通裝只有 1 行時中間空一大塊；行商第 49 輪已改）
     const cmpY = Math.max(-150, -226 + lines.height + 44);
-    const enhOn = !!ctx && tab !== 'equip';
-    const equipOn = tab !== 'enhance';
-    const btnY = cmpY + (enhOn ? ((g.enh ?? 0) >= ENH_MAX ? 160 : 190) : 90);
+    const cardOn = tab === 'cards' && !!ctx?.socket;
+    const enhOn = !!ctx && tab !== 'equip' && !cardOn;
+    const equipOn = tab !== 'enhance' && !cardOn;
+    // 插卡頁（R3）：卡片孔＋收藏裡能插的卡（最多列 4 張）
+    const book = cardOn ? (ctx!.cards?.() ?? {}) : {};
+    const free = cardOn ? cardSlots(g) - (g.cards?.length ?? 0) : 0;
+    const avail = Object.keys(book).filter((id) => CARDS[id] && !(g.cards ?? []).includes(id)).slice(0, 4);
+    const btnY = cmpY + (cardOn ? 60 + Math.max(1, free > 0 ? avail.length : 1) * 62 + 30 : enhOn ? ((g.enh ?? 0) >= ENH_MAX ? 160 : 190) : 90);
     const cardBottom = btnY + 50;
     out.splice(1, 0, scene.add.rectangle(0, (-340 + cardBottom) / 2, 600, cardBottom + 340, 0x120c06, 0.97).setStrokeStyle(4, col, 1));
     // 強化（D-092）：營火旁才能強化；+5 以內必成，之後有成功率，失敗只扣材料
     const overlay: Phaser.GameObjects.GameObject[] = [];
+    if (cardOn) {
+      out.push(scene.add.text(0, cmpY, `卡片孔 ${g.cards?.length ?? 0}／${cardSlots(g)}${cardSlots(g) > 1 ? '' : '（傳說有 2 孔）'}・插上就拔不下來`, { fontFamily: UI_FONT, fontSize: '24px', color: '#e8dcc0' }).setOrigin(0.5));
+      if (free <= 0) out.push(scene.add.text(0, cmpY + 62, '孔都插滿了', { fontFamily: UI_FONT, fontSize: '22px', color: '#9fd8ff' }).setOrigin(0.5));
+      else if (!avail.length) out.push(scene.add.text(0, cmpY + 62, Object.keys(book).length ? '收藏裡的卡這件都插過了' : '還沒有卡片：打倒怪物偶爾會掉（首領比較常掉）', { fontFamily: UI_FONT, fontSize: '21px', color: '#9fd8ff', wordWrap: { width: 540 }, align: 'center' }).setOrigin(0.5));
+      else
+        avail.forEach((id, i) => {
+          const y = cmpY + 62 + i * 62;
+          const col = CARD_ROLE_COLOR[CARDS[id]!.role];
+          out.push(scene.add.rectangle(-230, y, 30, 42, 0x1a1420).setStrokeStyle(3, col, 1));
+          out.push(scene.add.text(-200, y, `${cardName(id)} ×${book[id]}\n${cardText(id)}`, { fontFamily: UI_FONT, fontSize: '20px', color: hex(col), lineSpacing: 2 }).setOrigin(0, 0.5));
+          out.push(btn(190, y, '插上', () => {
+            if (rolling) return;
+            rolling = true;
+            void ctx!.socket!(g, id).then((up) => {
+              rolling = false;
+              if (!root.active) return;
+              if (up) {
+                const swap = (x: RtGear) => (x.uid === g.uid ? up : x);
+                const eq = { ...st.equip };
+                if (eq[g.slot]?.uid === g.uid) eq[g.slot] = up;
+                st = { bag: st.bag.map(swap), equip: eq };
+                detail = up;
+                keepFx(panelFlash(scene, col));
+                SFX.perfect();
+              }
+              render();
+            });
+          }, true, 24));
+        });
+    }
     if (ctx && enhOn) {
       const enh = g.enh ?? 0;
       if (enh >= ENH_MAX) out.push(scene.add.text(0, cmpY + 75, `已強化到 +${ENH_MAX}（最高）`, { fontFamily: UI_FONT, fontSize: '22px', color: '#ffd27a' }).setOrigin(0.5));
@@ -348,7 +388,7 @@ export function openRtBagPanel(scene: Phaser.Scene, start: BagState, stats: () =
     if (equipOn) out.push(cmpT);
     else cmpT.destroy();
     if (!equipOn) {
-      /* 強化頁：不出換上／卸下／分解 */
+      /* 強化頁、插卡頁：不出換上／卸下／分解 */
     } else if (worn) {
       out.push(btn(-120, btnY, '卸下', () => {
         if (st.bag.length >= BAG_MAX) return;

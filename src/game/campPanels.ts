@@ -3,6 +3,7 @@
 // 規則與擲骰都在伺服器（D-285）；這裡只送意圖、結果寫回舊 key 後叫呼叫端 reload() 重讀。
 import { captureLegacy, legacyOp } from '../client/legacyOps';
 import type { RtGear } from '../core/battle/rt/gear';
+import { cleanCards } from '../core/battle/rt/cards';
 import { cleanBag, loadRecord, saveRecord, spend, walletOf } from './rtRecord';
 import type { BagState } from './rtBag';
 import { shopOps } from './shopOps';
@@ -135,6 +136,25 @@ export function bagCtxFor(h: CampHost, atFire: () => boolean, bw?: string): BagC
       h.reload();
       const it = res.character.items.find((i) => i.gear.uid === g.uid);
       return { ok: res.ok, gear: (it?.gear as unknown as RtGear | undefined) ?? g };
+    },
+    // R3 插卡：規則與扣卡只在伺服器（離線版是本機的伺服器）
+    cards: () => cleanCards(loadRecord(h.stage).cards),
+    socket: async (g, cardId) => {
+      h.persist();
+      const v = await legacyOp(
+        captureLegacy(),
+        ['items'],
+        async (c, me) => {
+          const it = me.items.find((i) => i.gear.uid === g.uid);
+          if (!it) throw new Error('item not synced');
+          return c.call('card.socket', { characterId: me.id, itemId: it.id, cardId });
+        },
+        (x) => x,
+        true,
+      );
+      if (!v || !h.alive()) return null;
+      h.reload();
+      return (v.items.find((i) => i.gear.uid === g.uid)?.gear as unknown as RtGear | undefined) ?? null;
     },
   };
 }

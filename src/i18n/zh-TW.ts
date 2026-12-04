@@ -110,6 +110,7 @@ export const zhTW = {
   'lib.beastNight': '深夜才有：{names}',
   'bag.tab.equip': '裝備',
   'bag.tab.enhance': '強化',
+  'bag.tab.cards': '插卡',
   'hub.talk': '和{name}說話',
   'hub.walkHint': '點地面走過去・靠近人就能說話',
   'hub.status': 'Lv {lv}・{weapon}',
