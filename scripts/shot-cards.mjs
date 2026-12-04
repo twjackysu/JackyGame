@@ -60,6 +60,18 @@ console.log('完成', await clk('Hub', '完成'));
 await pg.waitForTimeout(600);
 await pg.evaluate(() => __game.scene.getScene('Hub').openLibrary('beast'));
 await shot('5-bestiary');
+if (process.env.TRADE) {
+  await pg.evaluate(() => { const h = __game.scene.getScene('Hub'); h.children.list.filter((o) => o.depth >= 900).forEach((o) => o.destroy()); h.menu = null; });
+  await pg.evaluate(() => __game.scene.getScene('Hub').openTrade());
+  const has = (re) => pg.waitForFunction((src) => { const re = new RegExp(src); const all = []; const walk = (l) => { for (const o of l) { if (o.list) walk(o.list); else if (o.type === 'Text' && re.test(o.text)) all.push(o); } }; walk(__game.scene.getScene('Hub').children.list); return all.length > 0; }, re, { timeout: 40000 }).then(() => true, () => false);
+  console.log('對象', await has('跟誰交易'));
+  await shot('6-trade-partners');
+  console.log('選人', await clk('Hub', '焰拾荒者'));
+  console.log('開交易', await has('你放：'));
+  console.log('放野狼', await clk('Hub', '野狼×'));
+  await pg.waitForTimeout(2500);
+  await shot('7-trade-card');
+}
 console.log('卡片', await pg.evaluate(() => JSON.parse(localStorage.getItem('jg_rt_mistwood')).cards));
 console.log('錯誤', errs.length ? errs : '無');
 await b.close();

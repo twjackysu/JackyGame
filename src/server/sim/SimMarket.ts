@@ -6,6 +6,7 @@
 import { BAG_MAX } from '../../core/meta/bag';
 import { SHOP_GOODS, buyPrice } from '../../core/meta/shop';
 import { isGear, type RtGear } from '../../core/battle/rt/gear';
+import { CARDS, CARD_PRICE } from '../../core/battle/rt/cards';
 import { ApiError, type Method } from '../../net/protocol';
 import type { CharacterView, ListingView, TradeView } from '../../net/views';
 import type { Clock } from '../clock';
@@ -191,7 +192,7 @@ export class SimMarket {
     if (!v || v.trade.status !== 'open') return false;
     const t = v.trade;
     // 對方只放金幣、沒放物品＝想跟我買（第 146 輪）：挑「開價買得起」的最貴一件放上去，多的金幣找零
-    if (!t.theirs.items.length && t.theirs.coin > 0) {
+    if (!t.theirs.items.length && !Object.keys(t.theirs.cards ?? {}).length && t.theirs.coin > 0) {
       const pool = [...t.mine.items, ...v.character.items.filter((i) => i.location === 'bag' && !i.bound)];
       let best: { id: string; ask: number } | null = null;
       for (const it of pool) {
@@ -218,7 +219,8 @@ export class SimMarket {
       if (items.length && t.locked.them && t.locked.me && t.confirmed.them && !t.confirmed.me) return !!(await this.call(sim, 'trade.confirm', { characterId, tradeId, rev: t.rev }));
       return false;
     }
-    const want = Math.min(v.character.wallet.coin + t.mine.coin, this.bidFor(sim, t.theirs.items.map((i) => i.gear)));
+    const cardBid = Object.entries(t.theirs.cards ?? {}).reduce((sum, [id, n]) => sum + (CARDS[id] ? Math.floor(CARD_PRICE[CARDS[id].role] * (0.35 + 0.45 * (1 - sim.thrift))) * n : 0), 0);
+    const want = Math.min(v.character.wallet.coin + t.mine.coin, this.bidFor(sim, t.theirs.items.map((i) => i.gear)) + cardBid);
     if (t.mine.coin !== want || t.mine.items.length) return !!(await this.call(sim, 'trade.offer', { characterId, tradeId, items: [], coin: want }));
     if (want > 0 && t.locked.them && !t.locked.me) return !!(await this.call(sim, 'trade.lock', { characterId, tradeId }));
     if (t.locked.them && t.locked.me && t.confirmed.them && !t.confirmed.me) return !!(await this.call(sim, 'trade.confirm', { characterId, tradeId, rev: t.rev }));

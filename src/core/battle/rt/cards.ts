@@ -7,6 +7,8 @@ export type CardRole = 'minion' | 'elite' | 'boss';
 /** 卡框顏色（小怪銀、精英青、首領金） */
 export const CARD_ROLE_COLOR: Record<CardRole, number> = { minion: 0xc8d0d8, elite: 0x5fd0ff, boss: 0xffc040 };
 export const CARD_ROLE_NAME: Record<CardRole, string> = { minion: '小怪', elite: '精英', boss: '首領' };
+/** 卡片的參考價（金幣；模擬冒險者面對面收購的底價） */
+export const CARD_PRICE: Record<CardRole, number> = { minion: 80, elite: 240, boss: 700 };
 export interface CardDef {
   /** 怪物 id（卡片 id＝怪物 id） */
   id: string;

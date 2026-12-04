@@ -5,6 +5,7 @@ import Phaser from 'phaser';
 import { SFX } from '../../audio/sfx';
 import { isGear, gearColor, type RtGear } from '../../core/battle/rt/gear';
 import { TRADE_MAX_ITEMS } from '../../core/meta/trade';
+import { cardName } from '../../core/battle/rt/cards';
 import type { TradeView } from '../../net/views';
 import { GAME_HEIGHT, GAME_WIDTH, TALL } from '../config';
 import { TITLE_FONT, UI_FONT } from '../fx/feel';
@@ -142,30 +143,49 @@ export function openTradePanel(scene: Phaser.Scene, ops: TradeOps, onClose: () =
 
   function tradeView(items: Phaser.GameObjects.GameObject[], t: TradeView): void {
     const mineIds = t.mine.items.map((i) => i.id);
-    const offer = (ids: string[], coin: number) => run(() => ops.offer(t.id, ids, coin));
+    const myCards = t.mine.cards ?? {};
+    const offer = (ids: string[], coin: number, cards: Record<string, number> = myCards) => run(() => ops.offer(t.id, ids, coin, cards));
+    const cardList = (c: Record<string, number> | undefined): string => Object.entries(c ?? {}).map(([id, n]) => `${cardName(id)}×${n}`).join('、');
     // 對方
     items.push(scene.add.text(-310, -450, `${t.partnerName} 出：`, { fontFamily: UI_FONT, fontSize: '24px', color: '#9fd8ff' }).setOrigin(0, 0.5));
     items.push(scene.add.text(310, -450, `${t.theirs.coin} 金${t.confirmed.them ? '　✔ 已確認' : t.locked.them ? '　🔒 已鎖定' : ''}`, { fontFamily: UI_FONT, fontSize: '24px', fontStyle: '700', color: t.locked.them ? '#ffd27a' : '#ffe08a' }).setOrigin(1, 0.5));
     t.theirs.items.slice(0, 2).forEach((it, i) => items.push(...gearRow(-400 + i * 56, it.gear, '')));
+    const theirCards = cardList(t.theirs.cards);
+    if (theirCards) items.push(scene.add.text(-310, -400 + Math.min(2, t.theirs.items.length) * 56, `◆ ${theirCards}`, { fontFamily: UI_FONT, fontSize: '20px', color: '#5fd0ff' }).setOrigin(0, 0.5));
     // 我
-    const y0 = -400 + Math.min(2, t.theirs.items.length) * 56 + 20;
+    const y0 = -400 + Math.min(2, t.theirs.items.length) * 56 + (theirCards ? 46 : 20);
     items.push(scene.add.text(-310, y0, `你放：${t.mine.items.length}/${TRADE_MAX_ITEMS} 件`, { fontFamily: UI_FONT, fontSize: '24px', color: '#ffffff' }).setOrigin(0, 0.5));
     items.push(btn(110, y0, `−${COIN_STEP}`, () => offer(mineIds, Math.max(0, t.mine.coin - COIN_STEP)), false, 20, t.mine.coin <= 0));
     items.push(scene.add.text(200, y0, `${t.mine.coin} 金`, { fontFamily: UI_FONT, fontSize: '22px', color: '#ffe08a' }).setOrigin(0.5));
     items.push(btn(290, y0, `+${COIN_STEP}`, () => offer(mineIds, t.mine.coin + COIN_STEP), false, 20, (data?.character.wallet.coin ?? 0) < COIN_STEP));
     t.mine.items.forEach((it, i) => items.push(...gearRow(y0 + 50 + i * 56, it.gear, '點一下拿回', () => offer(mineIds.filter((x) => x !== it.id), t.mine.coin))));
+    // 卡片（R3）：放上去的一行（點一下全部拿回）＋收藏裡的卡（點一下放一張）
+    let yc = y0 + 50 + t.mine.items.length * 56;
+    const mineCards = cardList(myCards);
+    if (mineCards) {
+      items.push(btn(0, yc, `◆ ${mineCards}（點一下拿回）`, () => offer(mineIds, t.mine.coin, {}), false, 18));
+      yc += 50;
+    }
+    const book = data?.character.cards ?? {};
+    const kinds = Object.keys(book).slice(0, 4);
+    if (kinds.length) {
+      items.push(scene.add.text(-310, yc, '卡片：', { fontFamily: UI_FONT, fontSize: '20px', color: '#a8b8d0' }).setOrigin(0, 0.5));
+      kinds.forEach((id, i) => items.push(btn(-170 + i * 150, yc, `${cardName(id).replace(/卡$/, '')}×${book[id]}`, () => offer(mineIds, t.mine.coin, { ...myCards, [id]: (myCards[id] ?? 0) + 1 }), false, 16)));
+      yc += 50;
+    }
     // 行囊（點一下放上去）
-    const yb = y0 + 50 + t.mine.items.length * 56 + 16;
+    const yb = yc + 16;
     const bag = (data?.character.items ?? []).filter((i) => i.location === 'bag' && !i.bound).sort((a, b) => a.pos - b.pos);
-    const pages = Math.max(1, Math.ceil(bag.length / BAG_ROWS));
+    const rowsN = BAG_ROWS - (mineCards ? 1 : 0) - (kinds.length ? 1 : 0);
+    const pages = Math.max(1, Math.ceil(bag.length / rowsN));
     bagPage = Math.min(bagPage, pages - 1);
     items.push(scene.add.text(-310, yb, `行囊（點一下放上去；只放金幣＝跟對方買）`, { fontFamily: UI_FONT, fontSize: '20px', color: '#a8b8d0' }).setOrigin(0, 0.5));
     if (pages > 1) items.push(btn(230, yb, '◀', () => ((bagPage = (bagPage + pages - 1) % pages), render()), false, 18), btn(290, yb, '▶', () => ((bagPage = (bagPage + 1) % pages), render()), false, 18));
     const full = mineIds.length >= TRADE_MAX_ITEMS;
-    bag.slice(bagPage * BAG_ROWS, bagPage * BAG_ROWS + BAG_ROWS).forEach((it, i) => items.push(...gearRow(yb + 46 + i * 56, it.gear, full ? '' : '放上去', full ? undefined : () => offer([...mineIds, it.id], t.mine.coin))));
+    bag.slice(bagPage * rowsN, bagPage * rowsN + rowsN).forEach((it, i) => items.push(...gearRow(yb + 46 + i * 56, it.gear, full ? '' : '放上去', full ? undefined : () => offer([...mineIds, it.id], t.mine.coin))));
     // 鎖定／確認／取消
     const ya = EXIT_Y - 80;
-    const empty = !t.mine.items.length && !t.mine.coin && !t.theirs.items.length && !t.theirs.coin;
+    const empty = !t.mine.items.length && !t.mine.coin && !mineCards && !t.theirs.items.length && !t.theirs.coin && !theirCards;
     if (!t.locked.me) items.push(btn(-200, ya, '鎖定', () => run(() => ops.lock(t.id)), true, 26, empty));
     else if (!t.confirmed.me) items.push(btn(-200, ya, '確認交換', () => run(() => ops.confirm(t.id, t.rev)), true, 26, !t.locked.them));
     else items.push(btn(-200, ya, '等對方確認', () => run(() => ops.get(t.id)), false, 24));

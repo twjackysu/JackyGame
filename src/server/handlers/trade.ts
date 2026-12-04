@@ -7,6 +7,7 @@ import { TRADE_TTL_MS, cancel, confirm, lock, newTrade, setOffer, validOffer, ty
 import { ApiError } from '../../net/protocol';
 import type { TradeView, WeaponView } from '../../net/views';
 import { isGear, type RtGear } from '../../core/battle/rt/gear';
+import { cleanCards, isCardId } from '../../core/battle/rt/cards';
 import { simAsk, simRoster } from '../sim/roster';
 import type { TradeRow } from '../repos/types';
 import type { Ctx, HandlerTable } from '../router';
@@ -24,7 +25,8 @@ async function view(ctx: Ctx, t: TradeRow, side: TradeSide): Promise<TradeView> 
   const offer = async (s: TradeSide) => {
     const rows = (await ctx.r.items.listByOwner(charOf(t, s))).filter((r) => r.location === loc(t));
     const order = t.state.offer[s].items;
-    return { items: order.map((id) => rows.find((r) => r.id === id)).filter((r) => !!r).map((r) => ({ id: r.id, gear: r.gear })), coin: t.state.offer[s].coin };
+    const cards = t.state.offer[s].cards;
+    return { items: order.map((id) => rows.find((r) => r.id === id)).filter((r) => !!r).map((r) => ({ id: r.id, gear: r.gear })), coin: t.state.offer[s].coin, ...(cards ? { cards: { ...cards } } : {}) };
   };
   const o = other(side);
   return {
@@ -47,6 +49,23 @@ async function refund(ctx: Ctx, t: TradeRow, s: TradeSide): Promise<void> {
   let pos = Math.min(0, ...rows.filter((r) => r.location === 'bag').map((r) => r.pos));
   for (const r of rows) if (r.location === loc(t)) await ctx.r.items.save({ ...r, location: 'bag', pos: --pos });
   if (t.state.offer[s].coin > 0) await ctx.r.wallets.apply(c, 'coin', t.state.offer[s].coin, 'trade.refund', t.id);
+  await moveCards(ctx, c, t.state.offer[s].cards ?? {});
+}
+
+/** 收藏加減卡片（R3；託管＝減、退回／收到＝加）；減到不夠 → rejected（整筆回滾） */
+async function moveCards(ctx: Ctx, characterId: string, delta: Record<string, number>): Promise<void> {
+  const ids = Object.keys(delta).filter((k) => delta[k]);
+  if (!ids.length) return;
+  const c = await ctx.r.characters.get(characterId);
+  if (!c) throw new ApiError('not_found', 'character');
+  const book = cleanCards(c.cards);
+  for (const id of ids) {
+    const n = (book[id] ?? 0) + delta[id]!;
+    if (n < 0) throw new ApiError('rejected', 'not enough cards');
+    if (n) book[id] = n;
+    else delete book[id];
+  }
+  await ctx.r.characters.save({ ...c, cards: book });
 }
 
 /** 讀一筆、確認是這個角色的、過期的順便退回；回傳 [交易, 我是哪一邊] */
@@ -83,6 +102,7 @@ async function execute(ctx: Ctx, t: TradeRow): Promise<void> {
     let pos = Math.min(0, ...bag.map((r) => r.pos));
     for (const r of incoming) await ctx.r.items.save({ ...r, ownerId: to, location: 'bag', pos: --pos });
     if (t.state.offer[s].coin > 0) await ctx.r.wallets.apply(to, 'coin', t.state.offer[s].coin, 'trade.receive', t.id);
+    await moveCards(ctx, to, t.state.offer[s].cards ?? {});
   }
 }
 
@@ -119,8 +139,8 @@ export const tradeHandlers: Pick<HandlerTable, 'trade.partners' | 'trade.open' |
   },
 
   'trade.offer': async (ctx, p) => {
-    const want = { items: p?.items, coin: p?.coin };
-    if (!validOffer(want)) throw new ApiError('bad_request', 'offer');
+    const want = { items: p?.items, coin: p?.coin, ...(p?.cards !== undefined ? { cards: p.cards } : {}) };
+    if (!validOffer(want) || !Object.keys(want.cards ?? {}).every(isCardId)) throw new ApiError('bad_request', 'offer');
     const [t, side, cid] = await myTrade(ctx, p?.characterId, p?.tradeId);
     const state = apply(setOffer(t.state, side, want));
     const inv = await loadInv(ctx, cid);
@@ -142,6 +162,12 @@ export const tradeHandlers: Pick<HandlerTable, 'trade.partners' | 'trade.open' |
     // 金幣託管：多放的先扣、少放的退回（扣到負數＝錢不夠，整筆回滾）
     const delta = want.coin - t.state.offer[side].coin;
     if (delta) await ctx.r.wallets.apply(cid, 'coin', -delta, delta > 0 ? 'trade.escrow' : 'trade.refund', t.id);
+    // 卡片託管（R3）：多放的從收藏扣、少放的退回（不夠＝整筆回滾）
+    const oc = t.state.offer[side].cards ?? {};
+    const nc = want.cards ?? {};
+    const cd: Record<string, number> = {};
+    for (const id of new Set([...Object.keys(oc), ...Object.keys(nc)])) cd[id] = (oc[id] ?? 0) - (nc[id] ?? 0);
+    await moveCards(ctx, cid, cd);
     const saved = await ctx.r.trades.save({ ...t, state });
     return done(ctx, saved, side, cid);
   },

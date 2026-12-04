@@ -177,6 +177,8 @@ export interface PvpLadderView {
 export interface TradeOfferView {
   items: { id: string; gear: Record<string, unknown> }[];
   coin: number;
+  /** 怪物卡片（R3）：卡片 id → 張數 */
+  cards?: Record<string, number>;
 }
 /** 面對面交易（託管，F3）：從「我」的角度看 */
 export interface TradeView {

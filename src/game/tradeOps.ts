@@ -47,7 +47,7 @@ export const tradeOps = {
   partners: () => step((c, me) => c.call('trade.partners', { characterId: me.id })),
   open: (partnerCharacterId: string) => step((c, me) => c.call('trade.open', { characterId: me.id, partnerCharacterId })),
   get: (tradeId: string) => step((c, me) => c.call('trade.get', { characterId: me.id, tradeId })),
-  offer: (tradeId: string, items: string[], coin: number) => step((c, me) => c.call('trade.offer', { characterId: me.id, tradeId, items, coin })),
+  offer: (tradeId: string, items: string[], coin: number, cards?: Record<string, number>) => step((c, me) => c.call('trade.offer', { characterId: me.id, tradeId, items, coin, ...(cards && Object.keys(cards).length ? { cards } : {}) })),
   lock: (tradeId: string) => step((c, me) => c.call('trade.lock', { characterId: me.id, tradeId })),
   confirm: (tradeId: string, rev: number) => step((c, me) => c.call('trade.confirm', { characterId: me.id, tradeId, rev })),
   cancel: (tradeId: string) => step((c, me) => c.call('trade.cancel', { characterId: me.id, tradeId })),

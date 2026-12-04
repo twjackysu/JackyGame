@@ -184,4 +184,31 @@ for (const be of BACKENDS)
       expect(ok.trade.theirs.items.length).toBe(1);
       expect(ok.trade.theirs.coin).toBe(0);
     });
+  
+    it('怪物卡片（R3）：放卡片＝從收藏託管；交換後到對方收藏；取消退回；沒有的卡放不上去', async () => {
+      const { a, b, A, B } = await setup(be);
+      // 給 A 兩張野狼卡：用舊 key 同步（本機版）
+      const home = JSON.parse(LEGACY_SAMPLE.jg_rt_mistwood!) as Record<string, unknown>;
+      await a.call('migrate.sync', { snapshot: { ...LEGACY_SAMPLE, jg_rt_mistwood: JSON.stringify({ ...home, cards: { wolf: 2 } }) } });
+      expect((await a.call('character.get', { id: A })).cards).toEqual({ wolf: 2 });
+      const { trade } = await a.call('trade.open', { characterId: A, partnerCharacterId: B });
+      expect(await code(a.call('trade.offer', { characterId: A, tradeId: trade.id, items: [], coin: 0, cards: { wolf: 3 } }))).toBe('rejected');
+      expect(await code(a.call('trade.offer', { characterId: A, tradeId: trade.id, items: [], coin: 0, cards: { nope: 1 } }))).toBe('bad_request');
+      let r = await a.call('trade.offer', { characterId: A, tradeId: trade.id, items: [], coin: 0, cards: { wolf: 1 } });
+      expect(r.character.cards).toEqual({ wolf: 1 });
+      expect(r.trade.mine.cards).toEqual({ wolf: 1 });
+      await b.call('trade.offer', { characterId: B, tradeId: trade.id, items: [], coin: 100 });
+      await a.call('trade.lock', { characterId: A, tradeId: trade.id });
+      r = await b.call('trade.lock', { characterId: B, tradeId: trade.id });
+      await a.call('trade.confirm', { characterId: A, tradeId: trade.id, rev: r.trade.rev });
+      const rb = await b.call('trade.confirm', { characterId: B, tradeId: trade.id, rev: r.trade.rev });
+      expect(rb.trade.status).toBe('done');
+      expect(rb.character.cards).toEqual({ wolf: 1 });
+      expect((await a.call('character.get', { id: A })).cards).toEqual({ wolf: 1 });
+      // 取消退回
+      const t2 = (await a.call('trade.open', { characterId: A, partnerCharacterId: B })).trade;
+      expect((await a.call('trade.offer', { characterId: A, tradeId: t2.id, items: [], coin: 0, cards: { wolf: 1 } })).character.cards).toBeUndefined();
+      expect((await a.call('trade.cancel', { characterId: A, tradeId: t2.id })).character.cards).toEqual({ wolf: 1 });
+    });
   });
+

@@ -85,7 +85,7 @@ export interface Api {
   'pvp.finish': { params: { characterId: string; matchId: string; inputs: unknown[] }; result: { outcome: 'victory' | 'defeat' | 'timeout'; rating: number; delta: number; /** 打完後的連勝（D-324，只給外觀） */ streak: number; /** 今天（台北）第一次贏 */ firstWin: boolean; /** 本季第一次到達這個段位（D-328，只給字與光） */ seasonTier?: boolean }; write: true };
   // 面對面交易（託管，core/meta/trade.ts，24 §4.2）：放進去的物品與金幣先由伺服器保管；雙方鎖定＋對目前版本確認才交換
   'trade.open': { params: { characterId: string; partnerCharacterId: string }; result: { trade: TradeView; character: CharacterView }; write: true };
-  'trade.offer': { params: { characterId: string; tradeId: string; items: string[]; coin: number }; result: { trade: TradeView; character: CharacterView }; write: true };
+  'trade.offer': { params: { characterId: string; tradeId: string; items: string[]; coin: number; cards?: Record<string, number> }; result: { trade: TradeView; character: CharacterView }; write: true };
   'trade.lock': { params: { characterId: string; tradeId: string }; result: { trade: TradeView; character: CharacterView }; write: true };
   'trade.confirm': { params: { characterId: string; tradeId: string; rev: number }; result: { trade: TradeView; character: CharacterView }; write: true };
   'trade.cancel': { params: { characterId: string; tradeId: string }; result: { trade: TradeView; character: CharacterView }; write: true };
