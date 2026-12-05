@@ -1,5 +1,14 @@
 # 進度紀錄（新的在最上面）
 
+## 2026-12-05 12:30–13:20（台北）第四期第 4 輪 — R4 關卡內節奏、局內金幣、難度：做完
+**基準** 45d8b62 → **結果** b726edc（程式 5 個 commit）。FOR_JACKY 沒有新回覆；沒有 Issue、art-inbox 空。
+- **里程碑**（8 個全做完）：①② core：局內金幣、精英寶箱＋寶箱三選一、霧語森林怪群收攏、難度（3a12e12）③ 線上版 battle.start 記難度、loot.claim 照難度加成（8ca229b）④⑤⑥ 畫面：HUD 金幣、寶箱價錢牌、寶箱三選一、怪群提示、據點難度三顆、Bot 會去開寶箱（6d4f896）⑦ 結算寫寶箱與難度、Wiki 遠征一節（c8bfd56）⑧ 共用祝福池、驗收（b726edc）。D-433～D-435。
+- **驗證**：每個里程碑 typecheck、lint、build、`npx vitest run` 全綠（最後 **194 檔過 1 跳過、1321 項過 3 跳過**；新 `tests/rt-run-chest.test.ts` 5 項、`tests/rt-run-diff-server.test.ts` 1 項）；動到伺服器的跑過 `build:server`、`build:online`。CI：3a12e12、8ca229b／6d4f896、c8bfd56 綠；b726edc 收尾時看。
+- **Bot 量（霧語森林遠征、Lv3、三武器 × 4 種子，`scripts/probe-r4.test.ts.txt`）**：普通難度 **12/12 過關**、5:29～6:07，寶箱每趟開 4～5 個（精英 7 隻）、剩 22～103 金幣，三選一（升級＋寶箱）間隔中位 11～13 秒、一趟 26～31 次，怪群收攏 2～3 次；難度 1/1/1 → 11/12；全滿 2/2/2 → 6/12（3 趟 30 秒內倒下），**Lv8 全滿 12/12**、金幣約 3 倍。新存檔 Lv1 長劍（數量 1）畫面快轉：5:57 打倒狼王、開 6 個寶箱。
+- **畫面（Playwright 390×844、360×640）**：遠征隊長面板上方三顆難度按鈕＋戰利品加成；寶箱錢不夠＝灰字「需要 20 金幣」、夠＝金光柱「▼ 打開 20」；打開＝「寶箱！」三選一（燼火祝福＋補給）；紅字「怪群從四周包圍！」＋一圈狼；結算「開了 n 個寶箱・難度：戰利品 +50%」→ 回據點。**頁面錯誤 0**。圖：`docs/screenshots/r4-run.jpg`。
+- **已知限制**：怪群收攏只有霧語森林（照 28 先一張圖試）；寶箱是現有的程式畫寶箱；手感（寶箱價錢、收攏的壓迫感、難度全滿開局太兇）**要 Jacky 實機確認**。
+- **下一段**：R5 成就點與抽選特權。
+
 ## 2026-12-04 14:46–15:50（台北）第四期第 3 輪 — R3 五階品質＋怪物卡片：做完
 **基準** e9e1eb5 → **結果** 832348a（程式 8 個 commit）。FOR_JACKY「回覆」已處理完、沒有新回覆；沒有 Issue、art-inbox 空。
 - **里程碑**（7 個全做完）：① 五階品質核心＋掉落（e3e5043）② 怪物卡片資料＋掉落＋收藏（f730eb9）③ 鐵匠「插卡」＋ card.socket（9a2b5ae）④ 圖書館「怪物」頁變卡片圖鑑（c182ec7）⑥ Bot 量、卡片掉率調高（e491294＋3d8e273 快照）⑦ Wiki 卡片一節、結算寫卡片數（b7986bb）⑤ 交易放卡片（832348a）。D-429～D-432。
@@ -60,17 +69,3 @@
 ## 2026-11-14 10:12–11:17（台北）第 202 輪：摘要（第 203 輪合併；細節看 git log 與 DECISIONS D-404、D-405）
 - 被精英狼或兩三隻狼圍住時主角會半透明地透出來、壓在主角臉上的小怪血條變淡（5f9d187、ecf5229；`fx/occlude.ts`、`tests/occlude-crowd.test.ts` 9 項）；進地圖的開場說明排到主角下方的字幕帶（ec6a46e；`fx/introLane.ts`、2 項）。
 - 圖 `hero-crowd-before-after.jpg`、`intro-lane-before-after.jpg`。純畫面，hash 沒變；當輪四項檢查全過（1233 項）、CI 綠。已知限制：圍住的圖是把怪釘在主角南邊拍的；精英的金框血條和傷害數字仍會壓在主角臉上；競技場沒動。
-
-## 2026-11-14 08:11–08:30（台北）第 201 輪：摘要（第 202 輪合併；細節看 git log 與 DECISIONS D-402、D-403）
-- 法杖架護盾不再把主角蓋住：六角線框改成身邊張開的六片晶片（7bde38b；`fx/hexPlates.ts`、`tests/hex-plates.test.ts` 4 項）；主角的受傷紅字改跳在身邊、往攻擊者的反方向（db41c6d；`fx/hurtLane.ts`、`tests/hurt-lane.test.ts` 3 項）。
-- 圖 `staff-guard-plates-before-after.jpg`、`hurt-lane-before-after.jpg`。純畫面，hash 沒變；當輪四項檢查全過（1221 項）、CI 綠。已知限制：360 寬、深夜、省電沒拍；「護盾 +N」仍在頭頂正上方；競技場的受傷數字沒動。
-
-## 2026-11-14 00:11–06:40（台北）第 197～200 輪：每日摘要（第 206 輪合併；細節看 git log 與 DECISIONS D-396～D-401）
-- 緩速有記號了：被緩的怪／對手／主角腳邊往下沉的藍紫色小箭頭（e6d9028；`fx/statusMarks.ts`、`tests/status-marks.test.ts` 4 項）；競技場補上灼燒、中毒、破甲、虛弱；主角中毒改成綠泡泡（b95aa57）。
-- 圖 `status-marks-before-after.jpg`、`hero-poison-before-after.jpg`。純畫面，hash 沒變；當輪四項檢查全過（1212 項）、CI 綠。已知限制：競技場的狀態是直接塞進去拍的；箭頭偏小、紫色的棘背狼身上不突出。
-- 被冰住的怪變成冰雕：整隻結霜變白＋腳邊冰晶，不畫圈、不畫暈眩星（9b22343；`fx/iceCase.ts`、`tests/ice-case.test.ts` 5 項）；競技場畫出護盾罩、冰凍、暈眩（3f5acd1；`drawDome`／`drawIceShards` 兩個場景共用）。
-- 圖 `ice-case-before-after.jpg`、`pvp-status-before-after.jpg`。純畫面，hash 沒變；當輪四項檢查全過（1207 項）、CI 綠。已知限制：精英被冰、快解凍的閃爍沒拍；競技場對手的護盾沒拍到。
-- 星隕高原的墜星預告整段看得到星星往下掉、落點有收攏的刻度與閃白（d372d67；`fx/starWarn.ts`、`tests/star-warn.test.ts` 2 項）；護盾罩從硬線圈改成玻璃罩（3ec99ed；`fx/shieldDome.ts`、`tests/shield-dome.test.ts` 3 項）。
-- 圖 `star-warn-before-after.jpg`、`shield-dome-before-after.jpg`。純畫面，hash 沒變；當輪四項檢查全過（1200 項）、CI 綠。已知限制：守望者一階段的 `sentinel_meteor` 沒拍到；護盾罩定案後只重拍了劍、高光很小；動起來夠不夠警覺／會不會太淡等 Jacky 實機。
-- 相遇結語、連殺的回想、深夜提示從主角頭上（560／600）改排到腳下的 `TIP_Y`（2d29562）；「護盾 +N」每次進地圖只冒前三次（6fbe43b；`fx/shieldText.ts`、`tests/shield-text.test.ts` 2 項）。
-- 圖 `caption-lane-before-after.jpg`。純畫面，hash 沒變；當輪四項檢查全過（1193 項）、CI 綠。已知限制：深夜提示在出生點會落在營火旅人身上；弓／杖時怪在主角下方，字幕條一樣會蓋到。
