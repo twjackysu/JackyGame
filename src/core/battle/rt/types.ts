@@ -62,6 +62,8 @@ export interface SurvivorRule {
   bossIdx: number;
   /** 普通怪每幾隻才掉一次戰利品與永久經驗（一趟會打倒兩三百隻；精英、Boss 每隻都掉） */
   dropEvery: number;
+  /** 怪群收攏（R4，D-434）：first 起每 every 一次，在主角四周 ringUnits 外圍一整圈 count 隻、一起往內衝（Boss 登場後不再來） */
+  horde?: { firstTicks: number; everyTicks: number; count: number; ringUnits: number };
 }
 export interface RunState {
   level: number;
@@ -74,6 +76,21 @@ export interface RunState {
   bossId?: number;
   bossUntil?: number;
   result?: 'clear' | 'escaped';
+  /** 局內金幣（R4，D-433；只用來開寶箱，不帶出關卡） */
+  coins?: number;
+  /** 打開過幾個寶箱（下一個的價錢 chestCost(opened)） */
+  opened?: number;
+  /** 地上還沒打開的寶箱（精英掉的） */
+  chests?: { id: number; x: number; y: number }[];
+  /** 寶箱流水號 */
+  chestN?: number;
+  /** 還沒選的寶箱三選一數；giftOffer＝現在檯面上那一手是寶箱的 */
+  gift?: number;
+  giftOffer?: true;
+  /** 下一次怪群收攏的 tick（survivor.horde） */
+  nextHorde?: number;
+  /** 出發前選的難度（R4；全 0 就不放） */
+  diff?: { count: number; hp: number; dmg: number };
 }
 
 export type StatusId = 'break' | 'slow' | 'stun' | 'atkUp' | 'burn' | 'poison' | 'freeze' | 'weak' | 'shield';
@@ -388,6 +405,9 @@ export type BattleEvent =
   | { tick: number; type: 'runLevel'; level: number; pending: number }
   | { tick: number; type: 'runBoss'; id: number; until: number }
   | { tick: number; type: 'runEnd'; result: 'clear' | 'escaped' }
+  | { tick: number; type: 'runChest'; id: number; x: number; y: number }
+  | { tick: number; type: 'runChestOpen'; id: number; cost: number; x: number; y: number }
+  | { tick: number; type: 'runHorde'; count: number }
   | { tick: number; type: 'chest'; chest: string; loot: Partial<Record<LootId, number>> }
   | { tick: number; type: 'rest'; id: number; campfire: string }
   | { tick: number; type: 'drop'; item: number; kind: LootId; amount: number; rarity?: Rarity; uq?: number }

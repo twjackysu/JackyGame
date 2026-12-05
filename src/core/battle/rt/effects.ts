@@ -82,6 +82,7 @@ export function effectDef(id: string, weapon: WeaponKind = 'sword'): EffectDef |
 
 function buildEffect(id: string, weapon: WeaponKind): EffectDef | undefined {
   if (id.startsWith('learn:') || id.startsWith('up:')) return runCard(id, weapon);
+  if (id.startsWith('gift:')) return giftCard(id);
   if (!id.startsWith('try:')) {
     const d = EFFECTS[id];
     return d && { ...d, desc: d.desc.replace(/\{(\w+)\}/g, (m, skill: string) => WEAPONS[weapon].skills[skill]?.name ?? m) };
@@ -121,6 +122,46 @@ function runCard(id: string, weapon: WeaponKind): EffectDef | undefined {
   if (!Number.isInteger(n) || n < 1 || n > RUN_RULES.upMax) return undefined;
   return { id, name: `${base.name} +${n}`, desc: `「${base.name}」傷害 +${RUN_RULES.upDmg}%、冷卻 −${RUN_RULES.upCd}%`, element: 'phys', glyph: 1, mods: { [skill!]: { dmgPct: RUN_RULES.upDmg, cdPct: RUN_RULES.upCd } } };
 }
+
+/**
+ * 局內金幣與寶箱（R4，D-433；design/28 §1「第 n 個寶箱越開越貴」，數字用 Bot 調）：
+ * 打倒小怪 +coinNormal、精英 +coinElite（召喚物不給）；精英倒下一定留下一個寶箱，走到旁邊 openUnits 內、金幣夠就自動打開；
+ * 第 n 個（從 0 數）要 base＋step×n 金幣。打開＝一手「寶箱三選一」：藥水／回復／攻擊／生命／一個燼火祝福（不出用不到的）。
+ */
+export const RUN_CHEST = { coinNormal: 1, coinElite: 5, base: 20, step: 20, openUnits: 1.3, potions: 2, healPct: 60, atkPct: 6, hpPct: 10 } as const;
+export const chestCost = (opened: number): number => RUN_CHEST.base + RUN_CHEST.step * Math.max(0, opened);
+/** 寶箱牌：gift:<種類>:<第幾個寶箱>（每張 id 不同，「不重複」規則照用） */
+export type GiftKind = 'potion' | 'heal' | 'atk' | 'hp';
+export const giftCardId = (kind: GiftKind, n: number): string => `gift:${kind}:${n}`;
+export const giftKindOf = (id: string): GiftKind | undefined => {
+  const k = id.split(':')[1];
+  return id.startsWith('gift:') && (k === 'potion' || k === 'heal' || k === 'atk' || k === 'hp') ? k : undefined;
+};
+/** 這一趟拿了幾張某種寶箱牌 */
+export const giftCount = (taken: readonly string[] | undefined, kind: GiftKind): number => (taken ?? []).reduce((n, id) => n + (giftKindOf(id) === kind ? 1 : 0), 0);
+
+function giftCard(id: string): EffectDef | undefined {
+  const k = giftKindOf(id);
+  if (!k) return undefined;
+  const c = RUN_CHEST;
+  if (k === 'potion') return { id, name: '補給藥水', desc: `藥水 +${c.potions} 瓶`, element: 'light', glyph: 2 };
+  if (k === 'heal') return { id, name: '燼火溫泉', desc: `立刻回復 ${c.healPct}% 生命`, element: 'light', glyph: 2 };
+  if (k === 'atk') return { id, name: '磨利', desc: `這一趟攻擊 +${c.atkPct}%`, element: 'phys', glyph: 1 };
+  return { id, name: '強韌', desc: `這一趟最大生命 +${c.hpPct}%`, element: 'phys', glyph: 2 };
+}
+
+/**
+ * 出發前的難度（R4，D-433）：三條各 0～2 段。count＝刷怪數量 +countPct%／段（同時在場上限 +aliveStep）；
+ * hp＝怪物生命 +hpPct%／段；dmg＝怪物攻擊 +dmgPct%／段。戰利品（金幣、粉塵、裝備機率）+lootPct 的總和，全拉滿 ＋100%（×2）。
+ */
+export interface RunDiff { count: number; hp: number; dmg: number }
+export const RUN_DIFF = { max: 2, countPct: 40, aliveStep: 6, hpPct: 40, dmgPct: 30, lootPct: { count: 20, hp: 15, dmg: 15 } } as const;
+export function cleanRunDiff(d: Partial<RunDiff> | undefined): RunDiff {
+  const c = (n: unknown): number => (typeof n === 'number' && Number.isInteger(n) ? Math.max(0, Math.min(RUN_DIFF.max, n)) : 0);
+  return { count: c(d?.count), hp: c(d?.hp), dmg: c(d?.dmg) };
+}
+export const runDiffLootPct = (d: RunDiff | undefined): number => (d ? d.count * RUN_DIFF.lootPct.count + d.hp * RUN_DIFF.lootPct.hp + d.dmg * RUN_DIFF.lootPct.dmg : 0);
+export const runDiffOn = (d: RunDiff | undefined): boolean => !!d && d.count + d.hp + d.dmg > 0;
 
 /**
  * 祝福的節奏：第 n 個祝福要累積幾點（小怪 1、精英 2、Boss 5）；一趟最多幾個；重抽次數。

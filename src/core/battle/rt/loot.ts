@@ -28,6 +28,8 @@ export interface LootContext {
   affix: boolean;
   /** 第一次打倒這隻（gearDrops.firstRare：第一件保底稀有） */
   firstKill: boolean;
+  /** 遠征難度的戰利品加成 %（R4，runDiffLootPct；伺服器用開場存的難度算） */
+  lootPct?: number;
 }
 
 /** uq＝這件裝備帶獨特效果的機率（%，只有稀有、而且來源有開才給；實際抽在 genGear 的 uniquePct） */
@@ -110,7 +112,7 @@ export function rollEnemyLoot(c: LootContext, rand: () => number, place: LootPla
   const st = stageDef(c.stageId);
   const nt = c.night ? st?.night : undefined;
   const g0 = c.groupId;
-  const bonus = (g0 ? (nt?.lootPct ?? 0) : 0) + (!g0 ? 0 : g0 === RIOT_GROUP ? (st?.riot?.lootPct ?? 0) : g0 === HIDDEN_GROUP ? (st?.hiddenElite?.lootPct ?? 0) : (st?.spawnGroups?.find((g) => g.id === g0)?.lootPct ?? 0));
+  const bonus = (c.lootPct ?? 0) + (g0 ? (nt?.lootPct ?? 0) : 0) + (!g0 ? 0 : g0 === RIOT_GROUP ? (st?.riot?.lootPct ?? 0) : g0 === HIDDEN_GROUP ? (st?.hiddenElite?.lootPct ?? 0) : (st?.spawnGroups?.find((g) => g.id === g0)?.lootPct ?? 0));
   const range = (r: [number, number]) => r[0] + Math.floor(rand() * (r[1] - r[0] + 1));
   const more = (n: number) => (bonus ? Math.round((n * (100 + bonus)) / 100) : n);
   const put: LootPlace = (kind, amount, rarity, uq) => {

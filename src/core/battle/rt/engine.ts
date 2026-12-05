@@ -2,7 +2,7 @@
 // 不依賴 Phaser；畫面層只能送 BattleCommand、讀 BattleState。
 import { AFFIX_ATTACKS, ARENA_CHARGE, DODGE_REFUND_PCT, ENEMIES, STAGES, WEAPONS, variantB } from './data';
 import { autoPick, cleanAutoSkills } from './auto';
-import { BLESS_GAMBLE, BLESS_RULES, EFFECT_IDS, EFFECTS, RUN_RULES, blessNeed, effectDef, gambleCursePct, learnCardId, mergeEffectMods, runOwns, runXpToNext, tryVariantId, upCardId, type EffectBurst, type EffectDef } from './effects';
+import { BLESS_GAMBLE, BLESS_RULES, EFFECT_IDS, EFFECTS, RUN_CHEST, RUN_DIFF, RUN_RULES, blessNeed, chestCost, cleanRunDiff, giftCardId, giftCount, giftKindOf, runDiffLootPct, runDiffOn, type GiftKind, type RunDiff, effectDef, gambleCursePct, learnCardId, mergeEffectMods, runOwns, runXpToNext, tryVariantId, upCardId, type EffectBurst, type EffectDef } from './effects';
 import { pvpCc, pvpDamage, pvpMaxHp } from './pvp';
 import { HIDDEN_GROUP, killXp, RIOT_GROUP, SURV_GROUP, rollEnemyLoot, cardOfDrop, type LootContext } from './loot';
 import type { Action, AreaAttack, EliteAffix, BattleCommand, BattleEvent, BattleState, EnemyDefinition, GroundItem, LootId, PlayerCtl, PlayerDefinition, Shape, SkillDefinition, SkillHit, SkillMod, SpawnGroup, StageDefinition, StageHazard, StageVent, StatusApply, StatusId, Unit } from './types';
@@ -108,6 +108,8 @@ export interface BattleSetup {
   xp?: number;
   /** 遠征（R2，D-421；需要 StageDefinition.survivor＋progression）：本局等級從 1 開始、怪從四周冒出來、時間到叫出 Boss */
   run?: boolean;
+  /** 遠征出發前選的難度（R4，D-433；每條 0～2，不合法的當 0） */
+  runDiff?: Partial<RunDiff>;
 }
 
 /**
@@ -157,7 +159,12 @@ export function createBattle(setup: BattleSetup): BattleState {
   }
   if (setup.night && stage.night) s.night = true;
   const run = !!setup.run && !!stage.survivor && !!s.prog && !stage.pvp;
-  if (run) s.run = { level: 1, xp: 0, pending: 1, nextWave: sec(3), nextElite: stage.survivor!.eliteTicks };
+  if (run) {
+    s.run = { level: 1, xp: 0, pending: 1, nextWave: sec(3), nextElite: stage.survivor!.eliteTicks, coins: 0, opened: 0 };
+    const d = cleanRunDiff(setup.runDiff);
+    if (runDiffOn(d)) s.run.diff = d;
+    if (stage.survivor!.horde) s.run.nextHorde = stage.survivor!.horde.firstTicks;
+  }
   if ((setup.bless || run) && (stage.bless || run)) {
     s.bless = { rng: ((setup.seed ^ 0x2545f491) >>> 0) || 1, meter: 0, taken: [], rerolls: BLESS_RULES.rerolls };
     for (let i = 0; i < 8; i++) blessRand(s); // 打散初始種子（相鄰的種子第一手不會都一樣）
@@ -326,6 +333,8 @@ function rollDrops(s: BattleState, e: Unit): void {
   const ctx: LootContext = { stageId: s.stageId, defId: e.defId, night: !!s.night, fury: !!e.fury, affix: !!e.affix, firstKill: !(s.bossKills ?? []).includes(e.defId) };
   if (e.groupId) ctx.groupId = e.groupId;
   if (e.fixedIdx !== undefined) ctx.fixedIdx = e.fixedIdx;
+  const lp = runDiffLootPct(s.run?.diff);
+  if (lp) ctx.lootPct = lp;
   rollEnemyLoot(ctx, () => lootRand(s), (kind, amount, rarity, uq) => {
     const a = randStep(lootRand(s));
     const r = (0.3 + lootRand(s) * 0.5) * UNIT;
@@ -522,7 +531,7 @@ function recomputeAtk(s: BattleState, p: Unit): void {
   const base = s.prog?.baseAtk ?? s.enhance?.baseAtk ?? p.atk;
   const lvPct = s.prog && st?.progression ? st.progression.atkPctPerLevel * (s.prog.level - 1) : 0;
   const enPct = s.enhance && st?.lootEnhance ? st.lootEnhance.atkPctPerLevel * s.enhance.level : 0;
-  const runPct = s.run && p === s.units[0] ? RUN_RULES.atkPct * (s.run.level - 1) : 0;
+  const runPct = s.run && p === s.units[0] ? RUN_RULES.atkPct * (s.run.level - 1) + RUN_CHEST.atkPct * giftCount(s.bless?.taken, 'atk') : 0;
   p.atk = Math.round((base * (100 + lvPct + enPct + runPct)) / 100);
 }
 
@@ -531,7 +540,7 @@ function applyLevel(s: BattleState, p: Unit): void {
   const rule = STAGES[s.stageId]?.progression;
   if (!rule || !s.prog) return;
   const before = p.maxHp;
-  const runPm = s.run ? RUN_RULES.hpPermille * (s.run.level - 1) : 0;
+  const runPm = s.run ? RUN_RULES.hpPermille * (s.run.level - 1) + 10 * RUN_CHEST.hpPct * giftCount(s.bless?.taken, 'hp') : 0;
   p.maxHp = Math.round((s.prog.baseHp * (1000 + 10 * rule.hpPctPerLevel * (s.prog.level - 1) + runPm)) / 1000);
   if (!p.dead) p.hp = Math.min(p.maxHp, p.hp + Math.max(0, p.maxHp - before));
   recomputeAtk(s, p);
@@ -711,7 +720,19 @@ function rollBlessOffer(s: BattleState, avoid: readonly string[] = []): string[]
 function maybeBlessOffer(s: BattleState): void {
   const b = s.bless!;
   if (s.run) {
-    if (b.offer || s.run.pending <= 0) return;
+    if (b.offer || (s.run.pending <= 0 && !s.run.gift)) return;
+    // 寶箱先（剛打開，馬上看到裡面有什麼）
+    if (s.run.gift) {
+      const g = rollGiftOffer(s);
+      if (g.length) {
+        b.offer = g;
+        s.run.giftOffer = true;
+        emit(s, { tick: s.tick, type: 'blessOffer', ids: g });
+        return;
+      }
+      s.run.gift = 0;
+      if (s.run.pending <= 0) return;
+    }
     const ids = rollRunOffer(s);
     if (!ids.length) {
       s.run.pending = 0; // 什麼都拿滿了（不太可能）：不卡住
@@ -769,7 +790,7 @@ function blessCommand(s: BattleState, c: { pick?: number; reroll?: boolean; gamb
   if (c.reroll) {
     if (b.rerolls <= 0) return;
     b.rerolls--;
-    const ids = s.run ? rollRunOffer(s, b.offer) : rollBlessOffer(s, b.offer);
+    const ids = s.run?.giftOffer ? rollGiftOffer(s, b.offer) : s.run ? rollRunOffer(s, b.offer) : rollBlessOffer(s, b.offer);
     if (ids.length) {
       b.offer = ids;
       // 蓋著的牌留著（換一批只換檯面上的三張）；換完剛好沒東西可翻就收掉
@@ -780,9 +801,14 @@ function blessCommand(s: BattleState, c: { pick?: number; reroll?: boolean; gamb
   }
   const id = typeof c.pick === 'number' ? b.offer[c.pick] : undefined;
   if (!id) return;
-  if (s.run) s.run.pending = Math.max(0, s.run.pending - 1);
+  const gift = !!s.run?.giftOffer;
+  if (s.run?.giftOffer) {
+    s.run.gift = Math.max(0, (s.run.gift ?? 0) - 1);
+    delete s.run.giftOffer;
+  } else if (s.run) s.run.pending = Math.max(0, s.run.pending - 1);
   else b.meter = Math.max(0, b.meter - blessNeed(b.taken.length));
   b.taken.push(id);
+  if (gift) giftNow(s, id);
   delete b.offer;
   delete b.dark;
   emit(s, { tick: s.tick, type: 'blessPick', id });
@@ -894,13 +920,55 @@ function rollRunOffer(s: BattleState, avoid: readonly string[] = []): string[] {
   return out;
 }
 
+/**
+ * 寶箱三選一（R4，D-433）：一張燼火祝福（合用、還沒有的）＋兩張補給（藥水滿了不出藥水、血多不出回復）。
+ * 用祝福自己的亂數；avoid＝重抽時盡量不要再出現的。
+ */
+function rollGiftOffer(s: BattleState, avoid: readonly string[] = []): string[] {
+  const b = s.bless!;
+  const run = s.run!;
+  const p = s.units[0]!;
+  const n = run.opened ?? 0;
+  const w = s.weapon ?? 'sword';
+  const owned = Object.keys(WEAPONS[w].skills).filter((id) => runOwns(s, id));
+  const usable = (d: EffectDef): boolean => {
+    const keys = Object.keys(d.mods ?? {});
+    if (keys.length && !keys.some((k) => owned.includes(k))) return false;
+    if (d.onSkillHit && !(d.onSkillHit.skill ? owned.includes(d.onSkillHit.skill) : owned.length)) return false;
+    if (d.onGuard && !owned.includes('parry')) return false;
+    return true;
+  };
+  const fixed = EFFECT_IDS.filter((id) => !b.taken.includes(id) && !b.perm?.includes(id) && !avoid.includes(id) && (!effectDef(id)!.weapons || effectDef(id)!.weapons!.includes(w)) && usable(effectDef(id, w)!));
+  const kinds: GiftKind[] = ['atk', 'hp'];
+  if (s.potions < playerDef(s, p).potion.carry) kinds.push('potion');
+  if (p.hp * 100 < p.maxHp * 75) kinds.push('heal');
+  const out: string[] = [];
+  if (fixed.length) out.push(fixed[Math.floor(blessRand(s) * fixed.length)]!);
+  // 重抽：補給牌的種類盡量換掉（同一個寶箱的牌 id 一樣，avoid 看種類）
+  const avoidKinds = avoid.map(giftKindOf).filter((k): k is GiftKind => !!k);
+  const pool = kinds.filter((k) => !avoidKinds.includes(k)).length >= 2 ? kinds.filter((k) => !avoidKinds.includes(k)) : kinds;
+  while (out.length < BLESS_RULES.choices && pool.length) out.push(giftCardId(pool.splice(Math.floor(blessRand(s) * pool.length), 1)[0]!, n));
+  return out;
+}
+
+/** 選了寶箱牌（已經放進 taken）：藥水、回復馬上給；攻擊、生命重算（giftCount 讀 taken） */
+function giftNow(s: BattleState, id: string): void {
+  const k = giftKindOf(id);
+  const p = s.units[0]!;
+  if (k === 'potion') s.potions = Math.min(playerDef(s, p).potion.carry, s.potions + RUN_CHEST.potions);
+  else if (k === 'heal' && !p.dead) p.hp = Math.min(p.maxHp, p.hp + Math.round((p.maxHp * RUN_CHEST.healPct) / 100));
+  else if (k === 'atk' || k === 'hp') applyLevel(s, p);
+}
+
 /** 遠征的怪：醒著、衝著主角來；一般怪隨分鐘變強 */
 function runSpawn(s: BattleState, defId: string, x: number, y: number, tier: 'normal' | 'elite', hpPct: number): Unit {
   const m = makeEnemy(s, ENEMIES[defId]!, x, y);
   // 和這張圖平常同一種怪的強度一樣（重生點的 hpPct／atkPct；深夜的不算），再加上隨時間變強的部分
   const g = STAGES[s.stageId]!.spawnGroups?.find((q) => q.enemyId === defId && !q.nightOnly && q.tier !== 'elite');
-  hpPct += g?.hpPct ?? 0;
-  if (g?.atkPct) m.atk = Math.round((m.atk * (100 + g.atkPct)) / 100);
+  const d = s.run?.diff;
+  hpPct += (g?.hpPct ?? 0) + (d ? d.hp * RUN_DIFF.hpPct : 0);
+  const atkPct = (g?.atkPct ?? 0) + (d ? d.dmg * RUN_DIFF.dmgPct : 0);
+  if (atkPct) m.atk = Math.round((m.atk * (100 + atkPct)) / 100);
   if (hpPct) m.hp = m.maxHp = Math.round((m.maxHp * (100 + hpPct)) / 100);
   clampArena(s, m);
   m.tier = tier;
@@ -930,6 +998,9 @@ function processRun(s: BattleState): void {
     const at = ringSpot(s, p, 7) ?? ringSpot(s, p, 5);
     if (at) {
       const m = makeFixed(s, st, r.bossIdx);
+      const d = run.diff;
+      if (d?.hp) m.hp = m.maxHp = Math.round((m.maxHp * (100 + d.hp * RUN_DIFF.hpPct)) / 100);
+      if (d?.dmg) m.atk = Math.round((m.atk * (100 + d.dmg * RUN_DIFF.dmgPct)) / 100);
       m.x = at.x;
       m.y = at.y;
       clampArena(s, m);
@@ -955,7 +1026,34 @@ function processRun(s: BattleState): void {
     emit(s, { tick: s.tick, type: 'runEnd', result: 'escaped' });
     return;
   }
+  runChests(s, p);
   const alive = s.units.reduce((n, x) => n + (x.side === 'enemy' && !x.dead ? 1 : 0), 0);
+  const roster = r.roster[Math.min(minute, r.roster.length - 1)]!;
+  const d = run.diff;
+  const maxAlive = r.maxAlive + (d ? d.count * RUN_DIFF.aliveStep : 0);
+  if (r.horde && run.nextHorde !== undefined && s.tick >= run.nextHorde) {
+    // 怪群收攏（R4，D-434）：一整圈同時從四周往內衝；Boss 登場後不再來
+    run.nextHorde = run.bossId === undefined ? s.tick + r.horde.everyTicks : undefined;
+    const n = Math.min(r.horde.count, maxAlive + r.horde.count - alive);
+    let put = 0;
+    for (let i = 0; i < n; i++) {
+      const a = evenStep(i, n);
+      // 地圖邊緣外的夾回邊上（貼著牆一起衝進來）；擋住了就往內縮 2、4 格再試，都不行就跳過
+      let x = 0;
+      let y = 0;
+      let ok = false;
+      for (let k = 0; k < 3 && !ok; k++) {
+        const ru = (r.horde.ringUnits - 2 * k) * UNIT;
+        x = Math.max(UNIT, Math.min(s.arena.w - UNIT, p.x + Math.round(cosStep(a) * ru)));
+        y = Math.max(UNIT, Math.min(s.arena.h - UNIT, p.y + Math.round(sinStep(a) * ru)));
+        ok = !s.arena.solid || !isSolidAt(s.arena.solid, x, y);
+      }
+      if (!ok) continue;
+      runSpawn(s, roster[Math.floor(nextRand(s) * roster.length)]!, x, y, 'normal', hpPct);
+      put++;
+    }
+    if (put) emit(s, { tick: s.tick, type: 'runHorde', count: put });
+  }
   if (s.tick >= run.nextElite) {
     run.nextElite = s.tick + r.eliteTicks;
     const at = ringSpot(s, p, r.ringUnits);
@@ -964,12 +1062,11 @@ function processRun(s: BattleState): void {
   if (s.tick < run.nextWave) return;
   run.nextWave = s.tick + (s.tick < sec(30) ? r.waveTicks * 2 : r.waveTicks); // 開頭 30 秒緩衝（design/28 §1）
   // Boss 戰中小怪少一點（Boss 是主角）
-  const want = Math.min(r.waveCount[0] + r.waveCount[1] * minute, run.bossId !== undefined ? 3 : 99);
-  const n = Math.min(want, r.maxAlive - alive);
+  const want = Math.min(Math.round(((r.waveCount[0] + r.waveCount[1] * minute) * (100 + (d ? d.count * RUN_DIFF.countPct : 0))) / 100), run.bossId !== undefined ? 3 : 99);
+  const n = Math.min(want, maxAlive - alive);
   if (n <= 0) return;
   const at = ringSpot(s, p, r.ringUnits) ?? ringSpot(s, p, r.ringUnits - 3);
   if (!at) return;
-  const roster = r.roster[Math.min(minute, r.roster.length - 1)]!;
   for (let i = 0; i < n; i++) {
     const a = evenStep(i, n);
     let mx = at.x + Math.round(cosStep(a) * 1.5 * UNIT);
@@ -977,6 +1074,22 @@ function processRun(s: BattleState): void {
     if (s.arena.solid && isSolidAt(s.arena.solid, mx, my)) [mx, my] = [at.x, at.y];
     runSpawn(s, roster[Math.floor(nextRand(s) * roster.length)]!, mx, my, 'normal', hpPct);
   }
+}
+
+/** 走到寶箱旁邊、金幣夠就打開（一次開一個）；不夠就留著，畫面在寶箱上寫價錢 */
+function runChests(s: BattleState, p: Unit): void {
+  const run = s.run!;
+  if (!run.chests?.length) return;
+  const cost = chestCost(run.opened ?? 0);
+  if ((run.coins ?? 0) < cost) return;
+  const i = run.chests.findIndex((c) => dist(p.x, p.y, c.x, c.y) <= RUN_CHEST.openUnits * UNIT + p.r);
+  if (i < 0) return;
+  const c = run.chests.splice(i, 1)[0]!;
+  run.coins = (run.coins ?? 0) - cost;
+  run.opened = (run.opened ?? 0) + 1;
+  run.gift = (run.gift ?? 0) + 1;
+  emit(s, { tick: s.tick, type: 'runChestOpen', id: c.id, cost, x: c.x, y: c.y });
+  maybeBlessOffer(s);
 }
 
 /** 遠征中這一隻有沒有戰利品與永久經驗：精英、Boss 都有；普通怪每 dropEvery 隻一次（數數、不用亂數） */
@@ -997,6 +1110,14 @@ function runKill(s: BattleState, dead: Unit): void {
     return;
   }
   run.xp += dead.tier === 'elite' ? RUN_RULES.eliteXp : 1;
+  run.coins = (run.coins ?? 0) + (dead.tier === 'elite' ? RUN_CHEST.coinElite : RUN_CHEST.coinNormal);
+  if (dead.tier === 'elite') {
+    // 精英一定留下寶箱（R4）：放在倒下的地方（石頭上就放主角腳邊）
+    const c = { id: (run.chestN = (run.chestN ?? 0) + 1), x: dead.x, y: dead.y };
+    if (s.arena.solid && isSolidAt(s.arena.solid, c.x, c.y)) [c.x, c.y] = [s.units[0]!.x, s.units[0]!.y];
+    (run.chests ??= []).push(c);
+    emit(s, { tick: s.tick, type: 'runChest', ...c });
+  }
   const p = s.units[0]!;
   let up = 0;
   while (run.xp >= runXpToNext(run.level)) {
