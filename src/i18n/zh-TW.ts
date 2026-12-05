@@ -166,6 +166,8 @@ export const zhTW = {
   'run.down': '倒下了…',
   'run.result': '時間 {time}　本局 Lv{lv}　擊殺 {kills}\n金幣 {coin}　粉塵 {dust}　結晶 {crystal}　裝備 {gear} 件{cards}\n（本局等級與技能回據點就歸零；永久等級、戰利品都留著）',
   'run.cards': '　卡片 {n} 張',
+  'run.chests': '開了 {n} 個寶箱',
+  'run.chestsDiff': '開了 {n} 個寶箱・難度：戰利品 +{loot}%',
   'run.pickTitle': '升級！',
   'run.pickSub': '選一個——這一趟有效（回據點就歸零）',
   'run.intro': '遠征開始！怪會從四周冒出來\n打倒牠們升級、學技能，5 分鐘後{bw}登場',

@@ -6097,7 +6097,7 @@ export class RtBattleScene extends Phaser.Scene {
     const sec = Math.floor(s.tick / TICKS_PER_SEC);
     const head = win ? tr('run.clear') : run.result === 'escaped' ? tr('run.escaped', { bw: worldMap(this.stageId)?.bw ?? 'Boss' }) : tr('run.down');
     bigText(this, GAME_WIDTH / 2, 430, head, win ? '#ffd27a' : '#ff8a8a', 60, -1);
-    const lines = tr('run.result', { time: `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, lv: run.level, kills: r.kills, coin: s.loot?.gold ?? 0, dust: s.loot?.dust ?? 0, crystal: s.loot?.crystal ?? 0, gear: s.gearGot?.length ?? 0, cards: s.cardsGot?.length ? tr('run.cards', { n: s.cardsGot.length }) : '' });
+    const lines = tr('run.result', { time: `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, lv: run.level, kills: r.kills, coin: s.loot?.gold ?? 0, dust: s.loot?.dust ?? 0, crystal: s.loot?.crystal ?? 0, gear: s.gearGot?.length ?? 0, cards: s.cardsGot?.length ? tr('run.cards', { n: s.cardsGot.length }) : '' }) + `\n${tr(runDiffOn(run.diff) ? 'run.chestsDiff' : 'run.chests', { n: run.opened ?? 0, loot: runDiffLootPct(run.diff) })}`;
     if (rr.best || rr.lvBest) bigText(this, GAME_WIDTH / 2, 488, tr(rr.best ? 'run.newBest' : 'run.newLv'), '#7dffb0', 30, -1);
     this.add.text(GAME_WIDTH / 2, 560, lines, { fontFamily: UI_FONT, fontSize: '25px', color: '#ffffff', stroke: '#000', strokeThickness: 5, align: 'center', lineSpacing: 10 }).setOrigin(0.5).setDepth(80).setScrollFactor(0);
     const mk = (y: number, label: string, fn: () => void): void => {

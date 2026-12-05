@@ -67,5 +67,8 @@ await pg.waitForTimeout(1500);
 await pg.evaluate(() => { const s = __game.scene.getScene('RtBattle').s; s.run.nextHorde = s.tick + 2; s.units[0].hp = s.units[0].maxHp; });
 await pg.waitForTimeout(300);
 await shot('5-horde');
+await pg.evaluate(() => { const s = __game.scene.getScene('RtBattle').s; s.run.result = 'clear'; });
+await pg.waitForTimeout(1500);
+await shot('6-end');
 console.log('errors', errs);
 await b.close();

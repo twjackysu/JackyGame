@@ -6,7 +6,8 @@ import { ENEMIES, WEAPONS, WEAPON_IDS } from '../src/core/battle/rt/data';
 import { ENH_MAX, GEAR_ILVL_MAX, GEAR_SLOTS, PRO_SPECIAL_PCT, RARITIES, RARITY_NAME, TIER, SLOT_NAME, SPECIAL_KINDS, UNIQUE_IDS, UNIQUE_TITLES, enhanceCost, genGear, type GearSlot, type Rarity } from '../src/core/battle/rt/gear';
 import { CARDS, CARD_DROP_PCT, CARD_IDS, CARD_ROLE_NAME, cardName, cardText } from '../src/core/battle/rt/cards';
 import { AFFIX_ILVL_PLUS, EPIC_SHARE_PCT, HIDDEN_ILVL_PLUS, UNIQUE_DROP, dropIlvlRange, uniqueSources } from '../src/core/battle/rt/loot';
-import { effectDef } from '../src/core/battle/rt/effects';
+import { RUN_CHEST, RUN_DIFF, RUN_RULES, chestCost, effectDef } from '../src/core/battle/rt/effects';
+import { makeMistwoodStage } from '../src/core/battle/rt/maps/mistwood';
 import { SKILL_MAX_RANK, SKILL_TREE } from '../src/core/meta/skills';
 import { WORLD_MAPS } from '../src/game/worldMaps';
 import type { StageDefinition } from '../src/core/battle/rt/types';
@@ -178,6 +179,20 @@ function monstersPage(): string {
   return s;
 }
 
+function runSection(): string {
+  const r = makeMistwoodStage().survivor!;
+  const h = r.horde!;
+  const c = RUN_CHEST;
+  const d = RUN_DIFF;
+  return [
+    `- 每趟從**本局 Lv1、只有普攻**開始；打怪升級，每級三選一（學會技能／強化技能／燼火祝福），每級攻擊 +${RUN_RULES.atkPct}%、最大 HP +${RUN_RULES.hpPermille / 10}%、回 ${RUN_RULES.healPct}% 生命。回據點就歸零，永久等級與戰利品留著。`,
+    `- 怪從四周冒出來，每分鐘生命 +${r.hpPctPerMin}%；每 ${r.eliteTicks / SEC} 秒一隻精英；${r.bossAtTicks / SEC / 60} 分鐘時 Boss 登場，${r.bossLimitTicks / SEC / 60} 分鐘內沒打倒就逃走。`,
+    `- **局內金幣**：小怪 +${c.coinNormal}、精英 +${c.coinElite}（只用來開寶箱，不帶出關卡）。**精英一定留下寶箱**，走過去、金幣夠就打開；第 1、2、3、4 個要 ${[0, 1, 2, 3].map(chestCost).join('／')} 金幣。寶箱三選一：一個燼火祝福＋補給（藥水 +${c.potions}、回復 ${c.healPct}%、攻擊 +${c.atkPct}%、最大生命 +${c.hpPct}%；用不到的不出）。`,
+    `- **怪群收攏**（霧語森林）：${h.firstTicks / SEC} 秒起每 ${h.everyTicks / SEC / 60} 分鐘，${h.count} 隻從四周 ${h.ringUnits} 格外一起衝進來。`,
+    `- **難度**（遠征隊長面板上方三顆，各 0～${d.max} 段）：怪物數量 +${d.countPct}%／段、怪物生命 +${d.hpPct}%／段、怪物攻擊 +${d.dmgPct}%／段；戰利品（金幣、粉塵、裝備機率）各 +${d.lootPct.count}%／+${d.lootPct.hp}%／+${d.lootPct.dmg}% 一段，全滿 +${d.max * (d.lootPct.count + d.lootPct.hp + d.lootPct.dmg)}%。`,
+  ].join('\n');
+}
+
 function indexPage(): string {
   return `# 《命運之境》遊戲 Wiki
 
@@ -196,6 +211,9 @@ function indexPage(): string {
 1. 技能會自己放，你只管走位：**紅色／紫色的預告範圍**走出去，來不及就按閃避。**翻滾閃過攻擊**會回 ${WEAPONS.sword.player.mpGain.dodge} MP（大招更快好）、閃避剩下的冷卻減半。
 2. 升級後打開 ☰ → **技能樹**點技能；撿到裝備打開「行囊」換上。
 3. 在**營火旁**休息、強化、找行商買賣。
+
+## 遠征（據點「遠征隊長」→ 點地圖卡片）
+${runSection()}
 
 ## 地圖順序
 ${WORLD_MAPS.map((m, i) => `${i + 1}. **${m.name}**（Boss：${m.boss}，建議 Lv${m.bossLv}）${m.postGame ? '——通關後開放' : ''}`).join('\n')}
