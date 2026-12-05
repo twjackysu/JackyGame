@@ -70,5 +70,7 @@ await shot('5-horde');
 await pg.evaluate(() => { const s = __game.scene.getScene('RtBattle').s; s.run.result = 'clear'; });
 await pg.waitForTimeout(1500);
 await shot('6-end');
+console.log('回據點', await clk('RtBattle', '回據點'));
+await pg.waitForFunction(() => __game.scene.getScene('Hub')?.sys?.isActive(), null, { timeout: 15000 }).then(() => console.log('據點 OK'), () => console.log('沒回到據點'));
 console.log('errors', errs);
 await b.close();

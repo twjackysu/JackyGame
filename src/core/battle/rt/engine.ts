@@ -878,16 +878,7 @@ function rollRunOffer(s: BattleState, avoid: readonly string[] = []): string[] {
     while (n <= RUN_RULES.upMax && b.taken.includes(upCardId(id, n))) n++;
     if (n <= RUN_RULES.upMax) ups.push(upCardId(id, n));
   }
-  // 不出用不到的：只強化某一招的效果，那一招要學會了（「所有技能」的要至少學會一招）
-  const usable = (d: EffectDef): boolean => {
-    const keys = Object.keys(d.mods ?? {});
-    if (keys.length && !keys.some((k) => owned.includes(k))) return false;
-    if (keys.length === 1 && !owned.includes(keys[0]!)) return false;
-    if (d.onSkillHit && !(d.onSkillHit.skill ? owned.includes(d.onSkillHit.skill) : owned.length)) return false;
-    if (d.onGuard && !owned.includes('parry')) return false;
-    return true;
-  };
-  const fixed = EFFECT_IDS.filter((id) => !b.taken.includes(id) && !b.perm?.includes(id) && (!effectDef(id)!.weapons || effectDef(id)!.weapons!.includes(w.id)) && usable(effectDef(id, w.id)!));
+  const fixed = runFixedPool(s, owned);
   const tries: string[] = [];
   for (const skill of owned) {
     if (b.taken.some((id) => id.startsWith(`try:${skill}:`))) continue;
@@ -921,24 +912,33 @@ function rollRunOffer(s: BattleState, avoid: readonly string[] = []): string[] {
 }
 
 /**
- * 寶箱三選一（R4，D-433）：一張燼火祝福（合用、還沒有的）＋兩張補給（藥水滿了不出藥水、血多不出回復）。
- * 用祝福自己的亂數；avoid＝重抽時盡量不要再出現的。
+ * 遠征裡還能拿的燼火祝福（升級牌、寶箱牌共用）：合用這把武器、還沒有的，而且不出用不到的——
+ * 只強化某一招的效果，那一招要學會了（「所有技能」的要至少學會一招）。
  */
-function rollGiftOffer(s: BattleState, avoid: readonly string[] = []): string[] {
+function runFixedPool(s: BattleState, owned: readonly string[]): string[] {
   const b = s.bless!;
-  const run = s.run!;
-  const p = s.units[0]!;
-  const n = run.opened ?? 0;
   const w = s.weapon ?? 'sword';
-  const owned = Object.keys(WEAPONS[w].skills).filter((id) => runOwns(s, id));
   const usable = (d: EffectDef): boolean => {
     const keys = Object.keys(d.mods ?? {});
     if (keys.length && !keys.some((k) => owned.includes(k))) return false;
+    if (keys.length === 1 && !owned.includes(keys[0]!)) return false;
     if (d.onSkillHit && !(d.onSkillHit.skill ? owned.includes(d.onSkillHit.skill) : owned.length)) return false;
     if (d.onGuard && !owned.includes('parry')) return false;
     return true;
   };
-  const fixed = EFFECT_IDS.filter((id) => !b.taken.includes(id) && !b.perm?.includes(id) && !avoid.includes(id) && (!effectDef(id)!.weapons || effectDef(id)!.weapons!.includes(w)) && usable(effectDef(id, w)!));
+  return EFFECT_IDS.filter((id) => !b.taken.includes(id) && !b.perm?.includes(id) && (!effectDef(id)!.weapons || effectDef(id)!.weapons!.includes(w)) && usable(effectDef(id, w)!));
+}
+
+/**
+ * 寶箱三選一（R4，D-433）：一張燼火祝福（合用、還沒有的）＋兩張補給（藥水滿了不出藥水、血多不出回復）。
+ * 用祝福自己的亂數；avoid＝重抽時盡量不要再出現的。
+ */
+function rollGiftOffer(s: BattleState, avoid: readonly string[] = []): string[] {
+  const run = s.run!;
+  const p = s.units[0]!;
+  const n = run.opened ?? 0;
+  const w = s.weapon ?? 'sword';
+  const fixed = runFixedPool(s, Object.keys(WEAPONS[w].skills).filter((id) => runOwns(s, id))).filter((id) => !avoid.includes(id));
   const kinds: GiftKind[] = ['atk', 'hp'];
   if (s.potions < playerDef(s, p).potion.carry) kinds.push('potion');
   if (p.hp * 100 < p.maxHp * 75) kinds.push('heal');
