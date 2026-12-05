@@ -10,6 +10,7 @@ import { genGear, isGear, type RtGear } from '../../core/battle/rt/gear';
 import { furyOpenBy, stageDef, worldNightOpen, worldStageOpen } from '../../core/battle/rt/maps/world';
 import { xpToNext } from '../../core/battle/rt/engine';
 import { TICKS_PER_SEC } from '../../core/battle/rt/types';
+import { cleanRunDiff, runDiffLootPct, runDiffOn, type RunDiff } from '../../core/battle/rt/effects';
 import { cardOfDrop, isStageBoss, killCap, killSource, killXp, msToTicks, rollEnemyLoot, uniquePoolOf, validKill, type LootContext } from '../../core/battle/rt/loot';
 import { addCard, cleanCards } from '../../core/battle/rt/cards';
 import { addWithAutoSalvage } from '../../core/meta/bag';
@@ -40,6 +41,8 @@ interface StoredBattle {
   night: boolean;
   /** 遠征（R2）：打怪速度上限用 RUN_KILLS_PER_MIN */
   run?: boolean;
+  /** 遠征難度（R4）：戰利品加成照這個算（runDiffLootPct） */
+  diff?: RunDiff;
   at: number;
   /** 最後一次的 killSeq */
   seq: number;
@@ -91,12 +94,15 @@ export const lootHandlers: Pick<HandlerTable, 'battle.start' | 'loot.claim' | 'l
     const stageId = idParam(p?.stageId, 'stageId');
     const night = optBool(p?.night, 'night');
     const run = optBool(p?.run, 'run');
+    const rd = p?.runDiff;
+    if (rd !== undefined && (typeof rd !== 'object' || rd === null || Array.isArray(rd))) throw new ApiError('bad_request', 'runDiff');
+    const diff = cleanRunDiff(rd as Partial<RunDiff> | undefined);
     const st = stageDef(stageId);
     if (!st?.loot || (night && !st.night) || (run && !st.survivor)) throw new ApiError('rejected', 'stage');
     // 還沒開放的地圖、還沒解鎖的深夜不能開（跟畫面層 mapOpen／nightUnlocked 同一條規則）
     if (!worldStageOpen(stageId, c.maps) || (night && !worldNightOpen(stageId, c.maps))) throw new ApiError('rejected', 'locked');
     const prev = parse(c.pveBattle);
-    const b: StoredBattle = { id: ctx.ids.next('pve'), stageId, night, ...(run ? { run: true } : {}), at: ctx.clock.now(), seq: 0, claims: 0, ...(prev?.bossAt ? { bossAt: prev.bossAt } : {}), ...(prev ? { rate: rateNow(prev, ctx.clock.now()) } : {}), ...(prev?.nightAt ? { nightAt: prev.nightAt } : {}) };
+    const b: StoredBattle = { id: ctx.ids.next('pve'), stageId, night, ...(run ? { run: true } : {}), ...(run && runDiffOn(diff) ? { diff } : {}), at: ctx.clock.now(), seq: 0, claims: 0, ...(prev?.bossAt ? { bossAt: prev.bossAt } : {}), ...(prev ? { rate: rateNow(prev, ctx.clock.now()) } : {}), ...(prev?.nightAt ? { nightAt: prev.nightAt } : {}) };
     await ctx.r.characters.save({ ...c, pveBattle: JSON.stringify(b) });
     return { battleId: b.id };
   },
@@ -125,6 +131,8 @@ export const lootHandlers: Pick<HandlerTable, 'battle.start' | 'loot.claim' | 'l
     const lc: LootContext = { stageId: b.stageId, defId: enemyId, night: b.night, fury, affix, firstKill: !(prog.bossKills ?? 0) };
     if (groupId !== undefined) lc.groupId = groupId;
     if (fixedIdx !== undefined) lc.fixedIdx = fixedIdx;
+    const lp = runDiffLootPct(b.diff);
+    if (lp) lc.lootPct = lp;
     if (!validKill(lc)) throw new ApiError('rejected', 'kill');
     // 暴怒版要先解鎖（跟畫面層 furyUnlocked 同規則）
     if (fury && !furyOpenBy(prog.bossKills ?? 0, c.level)) throw new ApiError('rejected', 'fury locked');

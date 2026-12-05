@@ -2,6 +2,7 @@
 // 線上版：進場 battle.start、每打倒一隻會掉東西的怪就 loot.claim——掉落由伺服器擲、直接入伺服器的角色。
 // 過渡期：畫面上的掉落與本機存檔照舊（之後畫面改讀伺服器的角色，舊 key 才退場）；回報失敗（速度上限、斷線）只記 console，不影響遊戲。
 import { hasLoot } from '../core/battle/rt/loot';
+import { runDiffOn, type RunDiff } from '../core/battle/rt/effects';
 import type { Unit } from '../core/battle/rt/types';
 import type { BountyDoneView, CharacterView, LootDropView, WeaponView } from '../net/views';
 import { ApiError } from '../net/protocol';
@@ -46,7 +47,7 @@ function story(op: (client: GameClient, characterId: string) => Promise<{ charac
 }
 
 export const onlineLoot = {
-  start(stageId: string, night: boolean, weapon: WeaponView, claimed?: OnSynced, run = false): void {
+  start(stageId: string, night: boolean, weapon: WeaponView, claimed?: OnSynced, run = false, runDiff?: RunDiff): void {
     if (!import.meta.env.VITE_SERVER_URL) return;
     seq = 0;
     onClaim = claimed ?? null;
@@ -56,7 +57,7 @@ export const onlineLoot = {
         const me = await onlineActive(client, weapon);
         // 進場先把伺服器的行囊／錢包換進舊 key（本機之前留下的不算數）
         synced(me, characterCache.ticket());
-        const { battleId } = await client.call('battle.start', { characterId: me.id, stageId, night, ...(run ? { run: true } : {}) });
+        const { battleId } = await client.call('battle.start', { characterId: me.id, stageId, night, ...(run ? { run: true } : {}), ...(run && runDiff && runDiffOn(runDiff) ? { runDiff } : {}) });
         return { characterId: me.id, battleId };
       } catch (e) {
         onlineLootStatus.error = e instanceof Error ? e.message : String(e);
