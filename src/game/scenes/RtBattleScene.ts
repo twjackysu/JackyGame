@@ -22,7 +22,7 @@ import { AFFIX_COLOR, drawMinimap } from '../rt/MinimapSystem';
 import { coinOf, spendCoin } from '../rtShop';
 import { openBlessList, openBlessPanel, openGambleReveal } from '../ui/blessPanel';
 import { BLESS_CARD, blessSynergy } from '../ui/blessCard';
-import { BLESS_GAMBLE, BLESS_RULES, blessNeed, effectDef, gambleCursePct, runOwns, runXpToNext, type EffectDef } from '../../core/battle/rt/effects';
+import { BLESS_GAMBLE, BLESS_RULES, blessNeed, chestCost, cleanRunDiff, effectDef, gambleCursePct, runDiffLootPct, runDiffOn, runOwns, runXpToNext, type EffectDef, type RunDiff } from '../../core/battle/rt/effects';
 import { ELEMENT_LOOK, drawEffectIcon } from '../fx/effectIcon';
 import { addWithAutoSalvage } from '../rtBag';
 import { gearIcon } from '../fx/gearIcons';
@@ -432,6 +432,11 @@ export class RtBattleScene extends Phaser.Scene {
   /** 燼火祝福（P2，D-343）：已經送出選擇的那一手（等 core 處理，不要重開面板）／看到新的一手的時間／HUD 計量字 */
   /** 遠征（R2，D-421）：本局等級、計時、Boss 倒數 */
   private runMode = false;
+  /** 遠征難度（R4；從據點的選關畫面帶進來，?diff=2,2,2 也可以） */
+  private runDiff: RunDiff = { count: 0, hp: 0, dmg: 0 };
+  /** 遠征寶箱：價錢牌（id → 文字）、剛打開的（畫開蓋動畫） */
+  private runChestTxt = new Map<number, Phaser.GameObjects.Text>();
+  private runChestOpened: { id: number; x: number; y: number; at: number }[] = [];
   private runHud: Phaser.GameObjects.Text | null = null;
   private blessSent: string[] | null = null;
   private blessSeen: string[] | null = null;
@@ -566,7 +571,7 @@ export class RtBattleScene extends Phaser.Scene {
     super('RtBattle');
   }
 
-  init(data: { stage?: string; seed?: number; bot?: string; via?: string; run?: boolean }): void {
+  init(data: { stage?: string; seed?: number; bot?: string; via?: string; run?: boolean; runDiff?: Partial<RunDiff> }): void {
     this.via = data.via ?? '';
     this.warpAt = -1;
     this.chapterUntil = 0; this.rareAt = -1e9; this.slainUntil = 0; this.uniqueUntil = 0; this.uniqueBanner = null;
@@ -581,6 +586,10 @@ export class RtBattleScene extends Phaser.Scene {
     // 遠征（R2，D-421）：關卡有 survivor 才開（?run 也可以，驗收截圖用）
     this.runMode = (!!data.run || q.has('run')) && !!STAGES[this.stageId]?.survivor;
     this.runHud = null;
+    const qd = (q.get('diff') ?? '').split(',').map(Number);
+    this.runDiff = cleanRunDiff(data.runDiff ?? { count: qd[0], hp: qd[1], dmg: qd[2] });
+    this.runChestTxt = new Map();
+    this.runChestOpened = [];
     this.seed = data.seed ?? Number(q.get('seed') ?? 1);
     const b = (data.bot !== undefined ? data.bot : q.get('bot')) as keyof typeof BOT_PROFILES | null;
     this.bot = b && BOT_PROFILES[b] ? new PlayerBot({ ...BOT_PROFILES[b], ult: true, potionAtPct: b === 'auto' ? undefined : 35, ...(wm && !this.runMode ? { campfireBelowPotions: 8, advanceTo: wm.bossAt } : {}) }, b) : null;
@@ -606,8 +615,8 @@ export class RtBattleScene extends Phaser.Scene {
     const rec0 = this.tracked || big ? loadRecord(this.stageId) : {};
     this.bagSt = this.tracked || big ? cleanBag(rec0) : { bag: [], equip: {} };
     this.runSalt = (((rec0.runs ?? 0) + 1) * 2654435761 + this.seed * 40503) >>> 0;
-    this.s = createBattle({ stageId: this.stageId, seed: this.seed, level: rec0.level, xp: rec0.xp, bonus: this.tracked || big ? bonusOf(this.bagSt) : undefined, skillMods: this.tracked ? mergeMods(skillModsOf(this.bagSt), rankMods(cleanRanks(rec0.skills, rec0.level ?? 1))) : big ? skillModsOf(this.bagSt) : undefined, skillVariants: this.tracked ? cleanVariants(rec0.variants, cleanRanks(rec0.skills, rec0.level ?? 1)) : undefined, night: this.tracked && !!rec0.night && nightUnlocked(rec0), weapon: this.tracked || worldMap(this.stageId) ? weaponSetup(loadWeapon()) : undefined, autoSkills: this.bot ? undefined : getSettings().autoSkills, bless: this.tracked && !this.bot, effects: this.tracked || big ? effectsOf(this.bagSt) : undefined, run: this.runMode });
-    if (this.tracked && !this.bot) onlineLoot.start(this.stageId, !!this.s.night, loadWeapon(), (done, defId, drops) => this.onlineBounty(done, defId, drops), this.runMode);
+    this.s = createBattle({ stageId: this.stageId, seed: this.seed, level: rec0.level, xp: rec0.xp, bonus: this.tracked || big ? bonusOf(this.bagSt) : undefined, skillMods: this.tracked ? mergeMods(skillModsOf(this.bagSt), rankMods(cleanRanks(rec0.skills, rec0.level ?? 1))) : big ? skillModsOf(this.bagSt) : undefined, skillVariants: this.tracked ? cleanVariants(rec0.variants, cleanRanks(rec0.skills, rec0.level ?? 1)) : undefined, night: this.tracked && !!rec0.night && nightUnlocked(rec0), weapon: this.tracked || worldMap(this.stageId) ? weaponSetup(loadWeapon()) : undefined, autoSkills: this.bot ? undefined : getSettings().autoSkills, bless: this.tracked && !this.bot, effects: this.tracked || big ? effectsOf(this.bagSt) : undefined, run: this.runMode, runDiff: this.runDiff });
+    if (this.tracked && !this.bot) onlineLoot.start(this.stageId, !!this.s.night, loadWeapon(), (done, defId, drops) => this.onlineBounty(done, defId, drops), this.runMode, this.runDiff);
     this.ctl = loadControls();
     this.saved = EMPTY_SNAP;
     this.cardsSaved = 0;
@@ -1283,7 +1292,7 @@ export class RtBattleScene extends Phaser.Scene {
       this.blessRoot = null;
       if (this.menu === root) this.menu = null;
     };
-    const root = openBlessPanel(this, this.blessDefs(offer), this.blessDefs(b.taken), b.rerolls, (i) => send({ type: 'bless', pick: i }), () => send({ type: 'bless', reroll: true }), b.dark ? () => send({ type: 'bless', gamble: true }) : undefined, this.blessDefs(b.perm ?? []), !!this.s.run);
+    const root = openBlessPanel(this, this.blessDefs(offer), this.blessDefs(b.taken), b.rerolls, (i) => send({ type: 'bless', pick: i }), () => send({ type: 'bless', reroll: true }), b.dark ? () => send({ type: 'bless', gamble: true }) : undefined, this.blessDefs(b.perm ?? []), this.s.run ? (this.s.run.giftOffer ? 'chest' : 'level') : false);
     this.blessRoot = root;
     this.menu = root;
   }
@@ -3903,6 +3912,25 @@ export class RtBattleScene extends Phaser.Scene {
         bigText(this, GAME_WIDTH / 2, 420, e.elite ? '狼群暴動！首領也來了！' : '狼群暴動！', '#ff7a5a', 50, 1200);
         this.time.delayedCall(700, () => bigText(this, GAME_WIDTH / 2, 490, `${e.count} 隻狼衝過來了・打倒掉落加倍`, '#ffd27a', 28, 1400));
         shockRing(this, this.sx(e.x), this.sy(e.y), 0xff5a3a, 200, 700, 8);
+      } else if (e.type === 'runChest') {
+        // 遠征（R4）：精英留下寶箱
+        const cost = chestCost(this.s.run?.opened ?? 0);
+        bigText(this, this.sx(e.x), this.sy(e.y) - 90, tr((this.s.run?.coins ?? 0) >= cost ? 'run.chestDrop' : 'run.chestDropPoor', { cost }), '#ffd27a', 28, 1300);
+        this.tipOnce('jg_tip_runchest', tr('run.chestTip'), '#ffd27a');
+      } else if (e.type === 'runChestOpen') {
+        this.runChestOpened.push({ id: e.id, x: e.x, y: e.y, at: this.time.now });
+        SFX.perfect();
+        SFX.itemGet();
+        const x = this.sx(e.x);
+        const y = this.sy(e.y);
+        shockRing(this, x, y, 0xffd27a, 160, 520, 7);
+        sparks(this, x, y - 20, 24, 'ember', 0xffe08a, 600);
+        bigText(this, x, y - 110, tr('run.chestPaid', { cost: e.cost }), '#ffe08a', 26, 900);
+      } else if (e.type === 'runHorde') {
+        SFX.warn(true);
+        this.cameras.main.shake(240, 0.005);
+        bigText(this, GAME_WIDTH / 2, 420, tr('run.horde'), '#ff7a5a', 46, 1300);
+        this.time.delayedCall(600, () => bigText(this, GAME_WIDTH / 2, 485, tr('run.hordeSub', { n: e.count }), '#ffd27a', 26, 1300));
       } else if (e.type === 'chest') {
         // 線上版：夜光寶箱出去再進來 5 分鐘內伺服器不給（D-313）→ 說清楚，不然 HUD 沒加錢像是 bug
         if (this.tracked && !this.bot) onlineLoot.chest(e.chest, () => {
@@ -4723,6 +4751,7 @@ export class RtBattleScene extends Phaser.Scene {
     }
     // 隱藏寶箱：遠處看不到，靠近（hintUnits 內）才慢慢浮現；打開後留下空箱
     const pl0 = playerOf(s);
+    if (s.run) this.drawRunChests(g, top, now);
     for (const c of STAGES[this.stageId]?.chests ?? []) {
       if (c.nightOnly && !s.night) continue;
       const opened = !!s.chestsOpened?.includes(c.id);
@@ -5996,6 +6025,46 @@ export class RtBattleScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * 遠征的寶箱（R4，D-433）：精英留下的箱子＋頭上的價錢牌（金幣夠＝金色「走過去打開」、不夠＝灰色）；
+   * 剛打開的畫開蓋、噴金幣（chestArt 的動畫），播完就不畫了。
+   */
+  private drawRunChests(g: Phaser.GameObjects.Graphics, top: Phaser.GameObjects.Graphics, now: number): void {
+    const run = this.s.run!;
+    const k = this.k * 1.4;
+    const cost = chestCost(run.opened ?? 0);
+    const rich = (run.coins ?? 0) >= cost;
+    const alive = new Set<number>();
+    for (const c of run.chests ?? []) {
+      alive.add(c.id);
+      const cx = this.sx(c.x);
+      const cy = this.sy(c.y);
+      if (rich) {
+        const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+        top.fillStyle(0xffe08a, 0.1 + 0.08 * pulse).fillEllipse(cx, cy + 6 * k, 120 * k, 40 * k);
+        top.fillStyle(0xffe08a, 0.08 + 0.06 * pulse).fillRect(cx - 9 * k, cy - 130 * k, 18 * k, 130 * k);
+      }
+      drawChest(g, top, cx, cy, k, CHEST_DAY, 1, chestPose(-1), [], rich && (now / 500) % 2 < 0.25);
+      let tx = this.runChestTxt.get(c.id);
+      if (!tx) {
+        tx = this.add.text(0, 0, '', { fontFamily: UI_FONT, fontSize: '22px', fontStyle: '700', color: '#ffffff', stroke: '#000', strokeThickness: 5 }).setOrigin(0.5, 1).setDepth(12);
+        this.runChestTxt.set(c.id, tx);
+      }
+      const label = tr(rich ? 'run.chestOpen' : 'run.chestCost', { cost });
+      if (tx.text !== label) tx.setText(label);
+      tx.setColor(rich ? '#ffe08a' : '#b0a890').setPosition(cx, cy - 50 * k);
+    }
+    for (const [id, tx] of this.runChestTxt) if (!alive.has(id)) {
+      tx.destroy();
+      this.runChestTxt.delete(id);
+    }
+    this.runChestOpened = this.runChestOpened.filter((o) => now - o.at < CHEST_ART.coinMs);
+    for (const o of this.runChestOpened) {
+      const age = now - o.at;
+      drawChest(g, top, this.sx(o.x), this.sy(o.y), k, CHEST_DAY, 1 - Math.min(1, age / CHEST_ART.coinMs), chestPose(age), chestCoins(o.id * 31, age, getSettings().lowFx ? CHEST_ART.coinsLow : CHEST_ART.coins), false);
+    }
+  }
+
   /** 遠征的 HUD：上方中間「本局 Lv・時間」；Boss 出來後換成逃走倒數 */
   private drawRunHud(): void {
     const run = this.s.run;
@@ -6007,7 +6076,8 @@ export class RtBattleScene extends Phaser.Scene {
       ? tr('run.hudBoss', { bw: worldMap(this.stageId)?.bw ?? 'Boss', lv: run.level, left: mmss(Math.max(0, Math.ceil((run.bossUntil - this.s.tick) / TICKS_PER_SEC))) })
       : tr('run.hud', { bw: worldMap(this.stageId)?.bw ?? 'Boss', lv: run.level, time: mmss(sec), boss: mmss(Math.max(0, Math.ceil((st.bossAtTicks - this.s.tick) / TICKS_PER_SEC))) });
     this.runHud ??= this.add.text(GAME_WIDTH / 2, 240, '', { fontFamily: UI_FONT, fontSize: '24px', fontStyle: '700', color: '#ffe0a0', stroke: '#000', strokeThickness: 5, align: 'center' }).setOrigin(0.5, 0).setDepth(60).setScrollFactor(0);
-    if (this.runHud.text !== txt) this.runHud.setText(txt);
+    const full = `${txt}\n${tr(runDiffOn(run.diff) ? 'run.hudCoinDiff' : 'run.hudCoin', { coin: run.coins ?? 0, cost: chestCost(run.opened ?? 0), loot: runDiffLootPct(run.diff) })}`;
+    if (this.runHud.text !== full) this.runHud.setText(full);
     this.runHud.setColor(run.bossUntil !== undefined ? '#ff9a7a' : '#ffe0a0');
   }
 
@@ -6037,7 +6107,7 @@ export class RtBattleScene extends Phaser.Scene {
         fn();
       });
     };
-    mk(700, tr('run.again'), () => this.scene.restart({ stage: this.stageId, seed: this.seed + 1, bot: this.botName ?? '', run: true }));
+    mk(700, tr('run.again'), () => this.scene.restart({ stage: this.stageId, seed: this.seed + 1, bot: this.botName ?? '', run: true, runDiff: this.runDiff }));
     mk(790, tr('run.toHub'), () => fadeOutThen(this, 400, () => this.scene.start('Hub')));
   }
 

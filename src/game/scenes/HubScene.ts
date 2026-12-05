@@ -8,6 +8,7 @@ import { characterCache } from '../../client/characterCache';
 import { loadRoster } from '../../client/roster';
 import { UNIQUE_IDS } from '../../core/battle/rt/gear';
 import { cleanCards } from '../../core/battle/rt/cards';
+import { RUN_DIFF, runDiffLootPct, type RunDiff } from '../../core/battle/rt/effects';
 import { t } from '../../i18n';
 import { clickBackButton, setBackHandler } from '../backButton';
 import { bagCtxFor, marketFor, saveBag, saveSkills, shopCtxFor, tradeFor, warehouseFor, type CampHost } from '../campPanels';
@@ -599,7 +600,8 @@ export class HubScene extends Phaser.Scene {
     root.add(this.add.rectangle(cx, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x04030a, 0.985).setInteractive());
     root.add(this.add.text(cx, 80, t('hub.expedition'), { fontFamily: TITLE_FONT, fontSize: '44px', fontStyle: 'bold', color: '#ffd27a' }).setOrigin(0.5));
     root.add(this.add.text(cx, 132, t('hub.expeditionHint'), { fontFamily: UI_FONT, fontSize: '21px', color: '#c8b890' }).setOrigin(0.5));
-    const top = 180;
+    root.add(this.diffBar(cx, 196));
+    const top = 296;
     const h = Math.min(230, Math.floor((GAME_HEIGHT - top - 150) / cards.length) - 14);
     cards.forEach((c, i) => root.add(this.mapCard(cx, top + i * (h + 14) + h / 2, c, h, c.id === last)));
     const back = this.add.text(cx, GAME_HEIGHT - 80, t('hub.back'), { fontFamily: UI_FONT, fontSize: '28px', fontStyle: '700', color: '#ffffff', backgroundColor: '#3a2a14' }).setOrigin(0.5).setPadding(36, 14, 36, 14).setInteractive({ useHandCursor: true });
@@ -609,6 +611,50 @@ export class HubScene extends Phaser.Scene {
     });
     root.add(back);
     this.menu = root;
+  }
+
+  /**
+   * 遠征難度（R4，D-433）：三顆按鈕（怪物數量／生命／攻擊），點一下 0→1→2→0；下面寫戰利品加成。
+   * 選了記在設定（每台裝置一份），只影響遠征（自由探索不吃）。
+   */
+  private diffBar(cx: number, y: number): Phaser.GameObjects.Container {
+    const box = this.add.container(0, 0);
+    const keys: (keyof RunDiff)[] = ['count', 'hp', 'dmg'];
+    const W = 206;
+    const note = this.add.text(cx, y + 62, '', { fontFamily: UI_FONT, fontSize: '20px', color: '#c8b890' }).setOrigin(0.5);
+    const paint = (): void => {
+      const d = getSettings().runDiff;
+      const pct = runDiffLootPct(d);
+      note.setText(pct ? t('hub.diff.loot', { pct }) : t('hub.diff.none'));
+      note.setColor(pct ? '#ffd27a' : '#c8b890');
+    };
+    keys.forEach((k, i) => {
+      const x = cx + (i - 1) * (W + 16);
+      const g = this.add.graphics();
+      const label = this.add.text(x, y, '', { fontFamily: UI_FONT, fontSize: '22px', fontStyle: '700', color: '#ffffff', align: 'center', lineSpacing: 2 }).setOrigin(0.5);
+      const draw = (): void => {
+        const n = getSettings().runDiff[k];
+        g.clear();
+        g.fillStyle(n ? 0x3a1a10 : 0x1e140a, 0.95).fillRoundedRect(x - W / 2, y - 36, W, 72, 14);
+        g.lineStyle(2, n ? 0xff9a6a : 0x6a5a40, 0.9).strokeRoundedRect(x - W / 2, y - 36, W, 72, 14);
+        label.setText(`${t(`hub.diff.${k}`)}\n${'◆'.repeat(n)}${'◇'.repeat(RUN_DIFF.max - n)}`);
+        label.setColor(n ? '#ffc8a0' : '#e8dcc0');
+      };
+      draw();
+      const hit = this.add.zone(x, y, W, 72).setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
+        ev.stopPropagation();
+        SFX.uiTap();
+        const d = getSettings().runDiff;
+        updateSettings({ runDiff: { ...d, [k]: (d[k] + 1) % (RUN_DIFF.max + 1) } });
+        draw();
+        paint();
+      });
+      box.add([g, label, hit]);
+    });
+    paint();
+    box.add(note);
+    return box;
   }
 
   private mapCard(x: number, y: number, c: ExpeditionCard, h: number, last: boolean): Phaser.GameObjects.Container {
@@ -649,7 +695,7 @@ export class HubScene extends Phaser.Scene {
         this.tweens.add({ targets: box, x: x + 8, duration: 50, yoyo: true, repeat: 2, onComplete: () => box.setX(x) });
         return;
       }
-      this.go(() => this.scene.start('RtBattle', { stage: c.id, bot: '', run }));
+      this.go(() => this.scene.start('RtBattle', { stage: c.id, bot: '', run, ...(run ? { runDiff: getSettings().runDiff } : {}) }));
     });
     return box;
   }

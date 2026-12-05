@@ -3,6 +3,7 @@
 import { ENEMIES, STAGES } from './data';
 import { createBattle, ctlOf, dist, foesOf, skillDef, enemiesOf, inShape, isSolidAt, playerDef, playerOf, stateHash, step, type BattleSetup } from './engine';
 import { aggroUnitsOf, CAMPFIRE_RULES, UNIT, type BattleCommand, type BattleState, type Telegraph } from './types';
+import { chestCost } from './effects';
 
 export interface BattleController {
   readonly name: string;
@@ -250,6 +251,11 @@ export class PlayerBot implements BattleController {
     if (this.prof.reactTicks !== undefined && s.shards?.length) {
       const sh = shardNear(s, p);
       if (sh) return [...out, { type: 'move', dx: sh.x - p.x, dy: sh.y - p.y }];
+    }
+    // 1.6 遠征寶箱（R4）：金幣夠、6 格內有寶箱就走過去開（真人看到金色價錢牌也會去）
+    if (!this.pid && s.run?.chests?.length && (s.run.coins ?? 0) >= chestCost(s.run.opened ?? 0)) {
+      const c = s.run.chests.slice().sort((a, b) => dist(p.x, p.y, a.x, a.y) - dist(p.x, p.y, b.x, b.y))[0]!;
+      if (dist(p.x, p.y, c.x, c.y) < 6 * UNIT) return [...out, { type: 'move', dx: c.x - p.x, dy: c.y - p.y }];
     }
     // 2. 技能
     const es = s.others?.length ? foesOf(s, p) : enemiesOf(s);

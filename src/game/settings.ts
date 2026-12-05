@@ -2,6 +2,7 @@
 import { setMuted, setVolume } from '../audio/sfx';
 import { setMusicEnabled } from '../audio/music';
 import { AUTO_SKILL_DEFAULT, AUTO_SKILL_VERSION, cleanAutoSkills } from '../core/battle/rt/auto';
+import { cleanRunDiff, type RunDiff } from '../core/battle/rt/effects';
 
 export interface Settings {
   /** 自動時機：攻擊固定 Good、防守固定成功（照顧輕度玩家，03 §戰鬥） */
@@ -22,10 +23,12 @@ export interface Settings {
   autoSkills: string[];
   /** autoSkills 是照哪一版預設存的（D-344：預設改了，舊版存的要換成新預設） */
   autoVer: number;
+  /** 遠征出發前的難度（R4，D-433）：上次選的，下次打開選關畫面還是它 */
+  runDiff: RunDiff;
 }
 
 const KEY = 'jackygame.settings';
-const DEFAULTS: Settings = { autoTiming: false, bgm: true, sfx: true, volume: 1, textSpeed: 'normal', autoTipShown: false, lowFx: false, vibrate: true, autoSkills: [...AUTO_SKILL_DEFAULT], autoVer: AUTO_SKILL_VERSION };
+const DEFAULTS: Settings = { autoTiming: false, bgm: true, sfx: true, volume: 1, textSpeed: 'normal', autoTipShown: false, lowFx: false, vibrate: true, autoSkills: [...AUTO_SKILL_DEFAULT], autoVer: AUTO_SKILL_VERSION, runDiff: { count: 0, hp: 0, dmg: 0 } };
 let cache: Settings | null = null;
 
 export function getSettings(): Settings {
@@ -47,6 +50,7 @@ export function getSettings(): Settings {
   const old = !s || typeof s !== 'object' || s.autoVer !== AUTO_SKILL_VERSION;
   cache.autoSkills = v2list ? cleanAutoSkills(v2list.length ? [...v2list, ...add] : []) : cleanAutoSkills(old ? undefined : s.autoSkills);
   cache.autoVer = AUTO_SKILL_VERSION;
+  cache.runDiff = cleanRunDiff(cache.runDiff);
   return cache;
 }
 
